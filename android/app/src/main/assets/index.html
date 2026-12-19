@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+    <meta name="theme-color" content="#050A14">
+    <title>ShadowRelay</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body data-theme="neon">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="ic-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="ic-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1.6" fill="currentColor"/><rect x="14" y="4" width="6" height="6" rx="1.6" fill="currentColor"/><rect x="4" y="14" width="6" height="6" rx="1.6" fill="currentColor"/><rect x="14" y="14" width="6" height="6" rx="1.6" fill="currentColor"/></symbol>
+    <symbol id="ic-routes" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="5" r="2"/><circle cx="19" cy="12" r="2"/><circle cx="12" cy="19" r="2"/><path d="M6.7 10.6l3.8-4M13.5 6.6l3.8 4M17.4 13.4l-3.8 4M10.5 17.4l-3.8-4"/></g></symbol>
+    <symbol id="ic-settings" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="8" cy="7" r="2.2" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="2.2" fill="currentColor" stroke="none"/><circle cx="10" cy="17" r="2.2" fill="currentColor" stroke="none"/></g></symbol>
+    <symbol id="ic-logs" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M7.5 9l3 3-3 3M12.5 15h4"/></g></symbol>
+    <symbol id="ic-globe" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="8.2"/><ellipse cx="12" cy="12" rx="3.6" ry="8.2"/><path d="M4 12h16"/></g></symbol>
+    <symbol id="ic-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="ic-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="ic-shield" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 3l7.5 3v5.3c0 4.8-3.2 8.6-7.5 10.2-4.3-1.6-7.5-5.4-7.5-10.2V6L12 3z"/><path d="M8.7 12.2l2.2 2.2 4.4-4.5" stroke-linecap="round"/></g></symbol>
+    <symbol id="ic-upload" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7.5 8.5L12 4l4.5 4.5M4 15v3.5A1.5 1.5 0 005.5 20h13a1.5 1.5 0 001.5-1.5V15"/></g></symbol>
+    <symbol id="ic-wifi" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3.5 9.5a12.5 12.5 0 0117 0M6.5 12.7a8.2 8.2 0 0111 0M9.5 15.9a3.8 3.8 0 015 0"/><circle cx="12" cy="19" r="1.15" fill="currentColor" stroke="none"/></g></symbol>
+</svg>
+
+<div id="splash">
+    <div class="splash-inner">
+        <div class="splash-overline">S E C U R E   R E L A Y   ·   A N D R O I D</div>
+        <div class="splash-word-wrap">
+            <span class="splash-word">ShadowRelay</span>
+            <span class="splash-pen"></span>
+        </div>
+        <div class="splash-tagline">安全 · 轻量 · 透明</div>
+        <div class="splash-bar"><i></i></div>
+        <div class="splash-caption">正在编织你的加密通道…</div>
+    </div>
+</div>
+
+<div id="drawer-scrim"></div>
+<aside id="drawer">
+    <div class="drawer-head">
+        <img class="drawer-logo" src="icon-128.png" alt="ShadowRelay">
+        <div>
+            <div class="drawer-brand">ShadowRelay</div>
+            <div class="drawer-sub">SECURE RELAY · ANDROID</div>
+        </div>
+    </div>
+    <div class="drawer-mascots">
+        <img class="mini-avatar" src="mascot-dragon.png" alt="龙娘">
+        <img class="mini-avatar" src="mascot-claude.png" alt="Claude 大小姐">
+        <div>
+            <b>看板娘在线</b>
+            <span>龙娘 · Claude 大小姐</span>
+        </div>
+    </div>
+    <nav class="drawer-nav">
+        <button class="nav-item active" data-nav="overview"><svg class="ic"><use xlink:href="#ic-grid"></use></svg><span>概览</span></button>
+        <button class="nav-item" data-nav="rules"><svg class="ic"><use xlink:href="#ic-routes"></use></svg><span>分流规则</span><em id="drawerRuleCount">0</em></button>
+        <button class="nav-item" data-nav="settings"><svg class="ic"><use xlink:href="#ic-settings"></use></svg><span>连接设置</span></button>
+        <button class="nav-item" data-nav="logs"><svg class="ic"><use xlink:href="#ic-logs"></use></svg><span>运行日志</span></button>
+    </nav>
+    <div class="drawer-spacer"></div>
+    <div class="drawer-foot">
+        <div class="drawer-shield"><svg class="ic"><use xlink:href="#ic-shield"></use></svg><span>端到端加密 · 不解密网页</span></div>
+        <div>Android 10+ · v0.2.0 · 仅限非商业使用</div>
+    </div>
+</aside>
+
+<div id="app">
+    <header class="topbar">
+        <button id="menuBtn" class="icon-btn" aria-label="打开侧栏"><svg class="ic"><use xlink:href="#ic-menu"></use></svg></button>
+        <div class="titles">
+            <h1 id="pageTitle">概览</h1>
+            <p id="pageSubtitle">安全通道与实时流量</p>
+        </div>
+        <div id="statusPill" class="status-pill off"><i></i><span id="statusText">未连接</span></div>
+    </header>
+    <div id="activity" class="activity-line"><div></div></div>
+
+    <main id="main">
+        <section id="page-overview" class="page active">
+            <div class="hero">
+                <div class="hero-copy">
+                    <div class="overline">TLS 1.3 · PINNED CERTIFICATE · HONG KONG NODE</div>
+                    <h2 id="heroTitle">连接你的香港节点</h2>
+                    <p id="heroSub">启动后，命中分流规则的域名会通过加密隧道，其他网站保持直连。</p>
+                    <div class="hero-actions">
+                        <button id="connectBtn" class="btn primary"><span id="connectSpinner" class="spinner"></span><span id="connectText">启动安全通道</span></button>
+                        <button id="testBtn" class="btn ghost">测试节点</button>
+                    </div>
+                </div>
+                <div class="hero-art">
+                    <img class="hero-avatar a1" src="mascot-dragon.png" alt="龙娘">
+                    <img class="hero-avatar a2" src="mascot-claude.png" alt="Claude 大小姐">
+                    <span class="hero-art-label">看板娘在线</span>
+                </div>
+            </div>
+
+            <div class="stats-grid">
+                <div class="stat-card"><span>活跃连接</span><b id="statActive">0</b><i class="dot accent"></i></div>
+                <div class="stat-card"><span>累计连接</span><b id="statTotal">0</b><i class="dot sky"></i></div>
+                <div class="stat-card"><span>上行流量</span><b id="statUp">0 B</b><i class="dot violet"></i></div>
+                <div class="stat-card"><span>下行流量</span><b id="statDown">0 B</b><i class="dot success"></i></div>
+            </div>
+
+            <div class="dash-grid">
+                <div class="card node-card">
+                    <div class="card-head"><h3>节点与本地代理</h3><span class="tiny-tag" id="nodeTag">待配置</span></div>
+                    <div class="metrics">
+                        <div class="wide"><span>服务器</span><b id="nodeServer">未配置</b></div>
+                        <div><span>节点延迟</span><b id="nodeLatency">—</b></div>
+                        <div><span>本地 HTTP 代理</span><b>127.0.0.1:17890</b></div>
+                        <div><span>安全层</span><b>TLS 1.3 · 指纹固定</b></div>
+                    </div>
+                </div>
+
+                <div class="card rules-preview">
+                    <div class="card-head"><h3>分流规则</h3><span class="live"><i></i>实时热同步</span></div>
+                    <p id="rulePreviewText" class="muted">导入配置后显示分流规则。连接中修改会自动通过 RULE_SYNC 热同步到服务器。</p>
+                    <div class="preview-chips" id="previewChips"></div>
+                    <button class="text-btn" data-goto="rules">管理规则 <span>→</span></button>
+                </div>
+
+                <div class="card assistant-card">
+                    <img class="assistant-avatar" src="mascot-claude.png" alt="Claude 大小姐">
+                    <div>
+                        <b>Claude · 分流助手</b>
+                        <p id="assistantTip">导入连接配置后，我来帮你守护分流规则。</p>
+                    </div>
+                </div>
+            </div>
+            <p class="footnote">方案 A · 通过 Android 系统 HTTP 代理接管浏览器请求；规则内的域名经你的服务器访问，其他域名在手机本机直连。</p>
+        </section>
+
+        <section id="page-rules" class="page">
+            <div class="card intro-card">
+                <div class="card-head"><h3>分流规则</h3><span class="live"><i></i>实时热同步</span></div>
+                <p class="muted">命中域名的请求经香港节点访问，其他域名由本机直连。连接中修改会先发 <b>RULE_SYNC</b> 给服务器，成功后立即生效，无需重启服务端。</p>
+            </div>
+            <div class="card ports-card">
+                <label class="field-label">允许的目标端口</label>
+                <div class="input-row">
+                    <input id="portsInput" inputmode="numeric" placeholder="443,80" autocomplete="off">
+                    <button id="applyPortsBtn" class="btn secondary small">应用端口</button>
+                </div>
+                <p class="hint">逗号分隔；端口白名单对全部域名规则生效。</p>
+            </div>
+            <div class="card add-card">
+                <div class="input-row">
+                    <input id="domainInput" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="添加域名，如 fanbox.cc 或 youtube.com">
+                    <button id="addDomainBtn" class="btn primary small"><svg class="ic"><use xlink:href="#ic-plus"></use></svg>添加</button>
+                </div>
+                <p id="ruleBusyHint" class="hint accent-hint">连接中修改会自动热同步；失败不会应用本机规则。</p>
+            </div>
+            <div class="card list-card">
+                <div class="list-head"><span>已启用规则</span><span id="ruleListCount">0 条</span></div>
+                <div id="rulesList" class="rules-list"></div>
+            </div>
+        </section>
+
+        <section id="page-settings" class="page">
+            <div class="card">
+                <div class="card-head"><h3>连接配置</h3><span class="tiny-tag">服务器保持不变</span></div>
+                <div class="kv"><span>服务器地址</span><b id="setServer">—</b></div>
+                <div class="kv"><span>证书 SHA-256</span><b id="setFingerprint">—</b></div>
+                <div class="kv"><span>目标端口</span><b id="setPorts">—</b></div>
+                <div class="kv"><span>节点测试</span><b id="setLatency">—</b></div>
+                <div class="button-row">
+                    <button id="importBtn" class="btn primary small"><svg class="ic"><use xlink:href="#ic-upload"></use></svg>导入 client-bootstrap.json</button>
+                    <button id="settingsTestBtn" class="btn secondary small">测试节点</button>
+                </div>
+                <p class="hint">导入文件包含服务器地址、证书指纹、令牌与当前白名单。令牌只保存在应用私有存储，不写入日志。请先断开 VPN 再导入新配置。</p>
+            </div>
+
+            <div class="card theme-card">
+                <div class="card-head"><h3>外观主题</h3><span class="tiny-tag">即时切换 · 不断连</span></div>
+                <div class="theme-grid">
+                    <button class="theme-option" data-theme="neon"><span class="swatch s-neon"></span><span><b>01 霓虹玻璃</b><small>iQOO 控制台 · 深空电光青</small></span></button>
+                    <button class="theme-option" data-theme="frost"><span class="swatch s-frost"></span><span><b>02 晴空霜光</b><small>Apple 亮色 · 清透霜白</small></span></button>
+                    <button class="theme-option" data-theme="noir"><span class="swatch s-noir"></span><span><b>03 绯月典藏</b><small>象牙暖纸 · 酒红衬线</small></span></button>
+                    <button class="theme-option" data-theme="lilac"><span class="swatch s-lilac"></span><span><b>04 紫罗兰星轨</b><small>极光玻璃 · 梦幻紫</small></span></button>
+                </div>
+                <p class="hint">四套主题改变配色、玻璃质感与强调色；切换只重绘界面，不会断开 VPN 或改变规则。</p>
+            </div>
+
+            <div class="card about-card">
+                <div class="card-head"><h3>关于 · 方案 A</h3><span class="tiny-tag">Android 10+</span></div>
+                <p class="muted">ShadowRelay 通过 Android <b>VpnService</b> 将本机 HTTP 代理（127.0.0.1:17890）设为 VPN 网络的推荐系统代理。浏览器请求进入本地代理后：</p>
+                <ul class="about-list">
+                    <li><b>规则内域名</b>：经 TLS 1.3 指纹固定隧道访问你的现有 Linux 服务端，不修改服务端协议。</li>
+                    <li><b>规则外域名</b>：由手机本机 HTTP 代理直接连接，不经过服务器。</li>
+                    <li><b>规则热同步</b>：连接中增删域名/端口会先发 RULE_SYNC 给服务器，成功后更新本机。</li>
+                </ul>
+                <p class="hint">部分不遵守 Android 系统代理的 App 可能无法联网；WebRTC/UDP 语音等不走 HTTP 代理。如遇到某浏览器完全不生效，请告诉我以评估方案 B。</p>
+            </div>
+        </section>
+
+        <section id="page-logs" class="page">
+            <div class="card logs-card">
+                <div class="card-head"><h3>运行日志</h3><span class="tiny-tag">元数据 · 不含载荷</span></div>
+                <pre id="logText" class="log-text">暂无日志</pre>
+            </div>
+        </section>
+    </main>
+</div>
+<div id="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>

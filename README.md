@@ -1,7 +1,7 @@
 # ShadowRelay
 
 **轻量、端到端加密的个人浏览器分流代理。**  
-Windows 图形客户端 + Linux 服务端：只让分流规则里的域名走你的服务器，其他网站保持直连；规则在客户端在线增删并**实时热同步**到服务端，无需重启。
+Windows 图形客户端 + Android 客户端（方案 A，Android 10+）+ Linux 服务端：只让分流规则里的域名走你的服务器，其他网站保持直连；规则在客户端在线增删并**实时热同步**到服务端，无需重启。
 
 > 仅用于转发你有权访问的流量，请遵守所在地法律及目标网站服务条款。  
 > 本项目采用 **PolyForm Noncommercial License 1.0.0**：允许个人非商业使用、修改和再发布，**禁止售卖或用于商业获利**。
@@ -16,6 +16,7 @@ Windows 图形客户端 + Linux 服务端：只让分流规则里的域名走你
 - [快速开始](#快速开始)
 - [分流规则与 RULE_SYNC 热同步](#分流规则与-rule_sync-热同步)
 - [外观主题](#外观主题)
+- [Android 客户端（方案 A）](#android-客户端方案-a)
 - [最大并发与调优](#最大并发与调优)
 - [常见问题](#常见问题)
 - [目录结构](#目录结构)
@@ -208,6 +209,20 @@ Windows 客户端 **连接设置 → 外观主题** 提供四套预设：
 
 > 注意：Swing 界面使用同一布局骨架，四套主题主要改变配色、背景、玻璃质感与强调色，并非四套完全独立的重排版。
 
+## Android 客户端（方案 A）
+
+**最低 Android 10（API 29）**，目标 SDK 35，无需 root，**服务器保持现有版本不变**。Android 没有桌面式全局 PAC；客户端使用 `VpnService.Builder.setHttpProxy` 把 `127.0.0.1:17890` 宣告为 VPN 网络的系统 HTTP 代理：
+
+- 遵守系统代理的浏览器（Chrome/Edge/系统 WebView 系等）把 HTTP/HTTPS 请求交给本机代理；
+- **规则内域名** → 经 TLS 1.3 + 证书指纹固定 + 令牌的现有 ShadowRelay 协议隧道到你的服务器；**规则外域名** → 手机本地直连，不经过服务器；
+- 连接中增删域名/端口同样走 `RULE_SYNC` 热同步，失败不改本机规则；导入仍使用服务端生成的 `client-bootstrap.json`；
+- 已移植**四套主题**、龙娘/Claude 看板娘、龙娘应用图标、启动连笔字/进度条、页面过渡、侧栏抽屉、加载动画，并做手机比例/横竖屏适配；
+- 原生层为 Android Java 客户端（不直接运行 Windows JAR）：TLS 指纹固定、`OPEN/DATA/FIN/RST/PING/PONG/RULE_SYNC` 与现有服务端逐字段核对一致；UI 用本地 WebView 资源，无远程依赖。
+
+![Android 霓虹玻璃主题](docs/images/android-neon.png)
+
+> **限制**：`setHttpProxy` 只是系统“推荐代理”，部分浏览器/App 可能忽略；不处理 UDP/QUIC/WebRTC；VPN 开启时，不遵守系统代理的 App 可能无法联网（方案 A 的预期限制，断开 VPN 即恢复）。Android 8.0–9 没有该 API，已按你的确认把最低要求提高到 Android 10。当前提供 debug/自签名 Release 侧载测试 APK，**尚未在实体 Android 手机上完成端到端验收**；真机测试清单、安装步骤、构建方法、排障与已知限制详见 **[Android 客户端文档](android/README.md)**。
+
 ## 最大并发与调优
 
 - `limits.maxConnections`：**同一时间允许的活跃隧道连接数**（每一条本地浏览器连接对应一条 TLS 隧道），由服务端 `Semaphore` 限制，默认 **1024**；并发满时会拒绝新连接并在日志中警告“并发连接已达上限”。它不是网速，也不是域名数量。
@@ -250,6 +265,7 @@ ShadowRelay/
 ├─ shadowrelay-protocol/                 协议 v1：帧 IO、控制负载（含 RULE_SYNC）、状态码
 ├─ shadowrelay-core/                     配置、TLS、隧道客户端/中继、RelayServer、本地代理、PAC 脚本
 ├─ shadowrelay-client/                   Windows Swing GUI、终端客户端、主题与看板娘资源
+├─ android/                               Android 10+ 客户端（Gradle；原生 VPN/代理核心 + 本地 WebView 界面）
 ├─ shadowrelay-server/                   ServerSetup / ServerConsole / Main（Linux 终端服务端）
 ├─ shadowrelay-platform-api/             系统代理与透明重定向 SPI
 ├─ shadowrelay-platform-windows/         Windows 系统代理、实验性 WinDivert 透明引擎（未启用）
@@ -282,6 +298,18 @@ mvn -B -ntp -pl :shadowrelay-platform-windows -am test '-Dtest=WindowsSystemProx
 - 透明 IP（WinDivert）实验测试默认跳过，需管理员权限并显式设置 `SHADOWRELAY_TRANSPARENT_TEST=true` 与 `SHADOWRELAY_WINDIVERT_DIR`；**当前实验实现未完成端到端验收，不建议运行/依赖**。
 - 测试不保证覆盖所有环境；在真机/真服务器部署前请自行验证。
 
+### Android 客户端构建
+
+需要 **JDK 17**、**Android SDK Platform 35**、**Build-Tools 35.0.0**；Gradle 8.9 Wrapper 已随工程提交（下载源默认腾讯云镜像并带 SHA-256 校验，可改回 `services.gradle.org`）：
+
+```bash
+cd android
+./gradlew assembleDebug      # Windows: gradlew.bat assembleDebug
+./gradlew assembleRelease    # 自签名测试版（使用 debug key）
+```
+
+输出：`android/app/build/outputs/apk/debug/app-debug.apk`、`android/app/build/outputs/apk/release/app-release.apk`。详细安装、首次使用、真机测试清单和限制见 [android/README.md](android/README.md)。
+
 ### 发布包（自行构建，可选）
 
 - **Windows**：用 `jpackage --type app-image --name ShadowRelay --input <仅含 shadowrelay-client.jar 的目录> --main-jar shadowrelay-client.jar --main-class org.shadowrelay.client.Main --icon packaging/windows/ShadowRelay.ico --runtime-image <Windows JRE>`，并传入 `--java-options --enable-native-access=ALL-UNNAMED`、`-Dfile.encoding=UTF-8`；将 `packaging/windows/README-Windows.txt`、`THIRD-PARTY-NOTICES.txt` 复制到输出目录，压缩为 `ShadowRelay-Windows-x64.zip`。
@@ -296,6 +324,7 @@ mvn -B -ntp -pl :shadowrelay-platform-windows -am test '-Dtest=WindowsSystemProx
 - 无第三方安全审计；自签证书指纹固定 + 随机令牌适合个人自用，不建议开放给公众或用于商业服务。
 - 各目标站点可能按地区、IP 类型（机房/数据中心）与版权策略限制访问；本项目不保证任何特定网站或内容的可用性。
 - 发布包目前不随仓库提交（`dist/` 被忽略）；请从 Releases 获取已构建包（若存在）或按文档构建。
+- **Android（方案 A，Android 10+）**：依赖浏览器遵守 Android VPN 的系统 HTTP 代理；不处理 UDP/QUIC/WebRTC；不遵守代理的 App 在 VPN 开启时可能无法联网。若需强制接管全部 IP 流量，需要后续方案 B（TUN + 用户态 TCP/IP 引擎）。当前 APK 仅完成编译/签名/界面与协议静态验证，尚未在实体机验收。
 
 ## 许可证与第三方声明
 
@@ -311,6 +340,7 @@ mvn -B -ntp -pl :shadowrelay-platform-windows -am test '-Dtest=WindowsSystemProx
 ## 更多文档
 
 - [使用教程（详细版）](docs/USAGE.md)
+- [Android 客户端使用与构建（方案 A）](android/README.md)
 - [架构设计](docs/architecture.md)
 - [协议 v1 规范](docs/protocol.md)
 - [ADR-001：浏览器代理模式优先](docs/decisions/ADR-001-browser-proxy-first.md)

@@ -25,3 +25,14 @@ server.crt
 *.tmp
 *.bak
 *.log
+
+# Android / Gradle 构建产物与本机配置
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.kotlin/
+android/captures/
+*.apk
+# Gradle Wrapper 的 jar 需要提交（覆盖上面的 *.jar）
+!android/gradle/wrapper/gradle-wrapper.jar
