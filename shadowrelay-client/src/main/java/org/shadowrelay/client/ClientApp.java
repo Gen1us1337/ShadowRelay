@@ -8,6 +8,7 @@ import java.nio.channels.OverlappingFileLockException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
 import org.shadowrelay.core.config.Bootstrap;
 import org.shadowrelay.core.config.ClientConfig;
 import org.shadowrelay.core.config.ConfigStore;
@@ -37,6 +38,7 @@ public final class ClientApp implements AutoCloseable {
     private final Object lifecycle = new Object();
     private final Path configPath;
     private final Path configDir;
+    private final Path rulesPath;
     private final ConfigStore<ClientConfig> store;
     private final SystemProxyController systemProxy;
     private final FileChannel lockChannel;
@@ -82,6 +84,7 @@ public final class ClientApp implements AutoCloseable {
         }
         Log.configure(config.logging.level, dir.resolve(config.logging.file).normalize());
         ClientApp app = new ClientApp(absolute, config, store, channel, lock);
+        app.loadStandaloneRules();
         app.cleanupStaleProxy();
         return app;
     }
@@ -90,6 +93,7 @@ public final class ClientApp implements AutoCloseable {
                       FileChannel lockChannel, FileLock instanceLock) {
         this.configPath = configPath;
         this.configDir = configPath.getParent();
+        this.rulesPath = configDir.resolve(RulesStore.FILE_NAME);
         this.config = config;
         this.store = store;
         this.lockChannel = lockChannel;
@@ -106,6 +110,38 @@ public final class ClientApp implements AutoCloseable {
 
     public Path configDir() {
         return configDir;
+    }
+
+    /** 独立规则文件位置（配置目录下 rules.json，不含服务器/令牌）。 */
+    public Path rulesPath() {
+        return rulesPath;
+    }
+
+    /** 启动时以 rules.json 为规则权威来源；首次运行/旧版本升级时从 client.json 生成该文件。 */
+    private void loadStandaloneRules() {
+        if (Files.exists(rulesPath)) {
+            try {
+                RulesStore.RuleSet rules = RulesStore.read(rulesPath);
+                ClientConfig merged = copyConfig();
+                merged.rules.domains = new ArrayList<>(rules.domains());
+                merged.rules.ports = new ArrayList<>(rules.ports());
+                if (rules.ipCidrs() != null) {
+                    merged.transparent.ipCidrs = new ArrayList<>(rules.ipCidrs());
+                }
+                merged.validate();
+                this.config = merged;
+                Log.info("已从独立规则文件加载分流规则：" + rulesPath);
+            } catch (Exception e) {
+                Log.warn("独立规则文件 rules.json 读取失败，已回退到 client.json：" + friendlyMessage(e));
+            }
+            return;
+        }
+        try {
+            RulesStore.save(rulesPath, config);
+            Log.info("已生成独立规则文件：" + rulesPath);
+        } catch (IOException e) {
+            Log.warn("初始化独立规则文件 rules.json 失败：" + friendlyMessage(e));
+        }
     }
 
     public SystemProxyController systemProxy() {
@@ -145,6 +181,7 @@ public final class ClientApp implements AutoCloseable {
                 throw new IllegalStateException("请先断开连接再修改配置");
             }
             candidate.validate();
+            RulesStore.save(rulesPath, candidate);
             store.save(candidate);
             this.config = candidate;
             Log.info("配置已自动保存：" + configPath);
@@ -249,6 +286,7 @@ public final class ClientApp implements AutoCloseable {
                 String message = tunnel.syncRules(candidate.rules.domains,
                         candidate.transparent.ipCidrs, candidate.rules.ports);
                 Log.info("服务器白名单已热更新：" + message);
+                RulesStore.save(rulesPath, candidate);
                 store.save(candidate);
                 LocalProxyServer local = proxy;
                 if (local != null) {
@@ -270,6 +308,7 @@ public final class ClientApp implements AutoCloseable {
                         + "，IP/CIDR " + candidate.transparent.ipCidrs
                         + "，端口 " + candidate.rules.ports);
             } else {
+                RulesStore.save(rulesPath, candidate);
                 store.save(candidate);
                 this.config = candidate;
                 Log.info("规则已保存到本机；下次连接时会自动通过 RULE_SYNC 热同步到服务器");
@@ -408,11 +447,37 @@ public final class ClientApp implements AutoCloseable {
             candidate.validate();
             Path targetToken = candidate.auth.tokenFile == null ? null : configDir.resolve(candidate.auth.tokenFile).normalize();
             TokenStore.save(targetToken, bootstrap.token);
+            RulesStore.save(rulesPath, candidate);
             store.save(candidate);
             this.config = candidate;
             Log.info("已导入连接配置：" + candidate.server.host + ":" + candidate.server.port
                     + "，令牌已保存到受保护的文件");
         }
+    }
+
+    /**
+     * 从独立规则文件导入：替换域名、端口；文件包含 ipCidrs 时也替换透明 IP/CIDR。
+     * 不修改服务器地址、证书指纹或令牌。连接中会先通过 RULE_SYNC 热同步到服务器，成功后才更新本机。
+     */
+    public synchronized void importRules(Path rulesFile) throws IOException {
+        RulesStore.RuleSet rules = RulesStore.read(rulesFile);
+        ClientConfig candidate = copyConfig();
+        candidate.rules.domains = new ArrayList<>(rules.domains());
+        candidate.rules.ports = new ArrayList<>(rules.ports());
+        if (rules.ipCidrs() != null) {
+            candidate.transparent.ipCidrs = new ArrayList<>(rules.ipCidrs());
+        }
+        candidate.validate();
+        applyRuleChanges(candidate);
+        Log.info("已导入分流规则文件：" + rulesFile + "（域名 " + candidate.rules.domains.size()
+                + " 个，端口 " + candidate.rules.ports
+                + "，透明 IP/CIDR " + candidate.transparent.ipCidrs.size() + " 条）");
+    }
+
+    /** 导出当前规则（只含 domains/ports/ipCidrs，不含服务器与令牌）。 */
+    public synchronized void exportRules(Path target) throws IOException {
+        RulesStore.export(target, copyConfig());
+        Log.info("已导出分流规则文件：" + target);
     }
 
     private static String friendlyMessage(Throwable error) {

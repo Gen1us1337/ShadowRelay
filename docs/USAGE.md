@@ -177,8 +177,10 @@ scp 用户名@服务器IP:/opt/ShadowRelay-Linux-x64/data/client-bootstrap.json 
 - **添加域名**：输入 `fanbox.cc` 或 `youtube.com`，点 **添加**；域名后缀会匹配所有子域（`pixiv.net` 匹配 `www.pixiv.net`、`i.pximg.net`）；
 - **移除域名**：点规则右侧 **移除**；
 - **修改端口**：顶部输入 `443,80` 并点 **应用端口**（至少保留一个；端口必须为 1–65535）；
+- **导入/导出独立规则文件**：规则页顶部“独立规则文件”区域可 **导入规则 JSON…** / **导出当前规则…**。规则单独保存在配置目录的 `rules.json`（Windows：`%APPDATA%\ShadowRelay\rules.json`；Linux：`${XDG_CONFIG_HOME:-$HOME/.config}/shadowrelay/rules.json`），只含 `domains`、`ports`、`ipCidrs`，**不含服务器地址或令牌**；每次规则修改自动写入。可导入 Windows/Android 导出的 `shadowrelay-rules.json` 或 `rules.json`；选择 `client-bootstrap.json` 时只提取其中的规则，不修改节点与令牌。示例见 [rules.example.json](rules.example.json)。
+- **导入/导出的语义**：Windows 规则文件包含 `ipCidrs` 时会同时替换透明 IP/CIDR；Android 导出格式没有 `ipCidrs` 时会保留当前 Windows 透明规则。`domains` 至少 1 个（或与 `ipCidrs` 组合非空），`ports` 至少 1 个；非法 JSON、未知字段、非法域名/端口、重叠 CIDR 会报错并保留原规则。文件大小上限 512 KiB。
 - 发送顺序：客户端先建立新的 TLS 连接，把**完整白名单**作为 `RULE_SYNC`（type=8）发送；服务端校验令牌、规范化规则、修改内存白名单并写入 `data/server.json`，返回 `RULE_SYNC_RESULT`（type=9，OK 或错误）；
-- 只有服务端成功，客户端才会写入本机 `client.json` 并重建 PAC；失败时会显示原因且不应用本机修改；
+- 只有服务端成功，客户端才会写入本机 `rules.json`、`client.json` 并重建 PAC；失败时会显示原因且不应用本机修改；
 - 已有连接不受影响；**新连接立即按新规则判断**；无需重启客户端或服务端；
 - 启动连接时也会自动先同步一次，所以只需在客户端维护规则，不用登录服务器手工编辑。
 
@@ -250,9 +252,9 @@ ShadowRelay.exe --restore-proxy
 
 | 系统 | 配置/数据 |
 |---|---|
-| Windows | `%APPDATA%\ShadowRelay\client.json`、`secrets\client.token`、`logs\client.log`、`ui-preferences.json`、`proxy-state.properties` |
+| Windows | `%APPDATA%\ShadowRelay\client.json`、`rules.json`、`secrets\client.token`、`logs\client.log`、`ui-preferences.json`、`proxy-state.properties` |
 | Linux 服务端 | 包目录 `data/server.json`、`data/server.key`、`data/client-bootstrap.json`、`data/logs/server.log` |
-| Linux 客户端 | `${XDG_CONFIG_HOME:-$HOME/.config}/shadowrelay/` 下 |
+| Linux 客户端 | `${XDG_CONFIG_HOME:-$HOME/.config}/shadowrelay/` 下（含 `client.json`、`rules.json`） |
 
 不要公开分享上述目录里的令牌、私钥、bootstrap 或包含它们的日志/截图。
 

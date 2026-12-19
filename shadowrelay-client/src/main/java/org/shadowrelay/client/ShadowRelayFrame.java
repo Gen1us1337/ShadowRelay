@@ -144,6 +144,9 @@ final class ShadowRelayFrame {
     private JTextField portsField;
     private RoundButton applyPortsButton;
     private JLabel portsStatusLabel;
+    private RoundButton importRulesButton;
+    private RoundButton exportRulesButton;
+    private JLabel rulesFileStatusLabel;
     private JCheckBox transparentEnabledCheck;
     private boolean ruleBusy;
 
@@ -671,7 +674,12 @@ final class ShadowRelayFrame {
         portsStatusLabel.setVerticalAlignment(SwingConstants.CENTER);
         portsCard.add(portsStatusLabel);
         portsCard.add(Box.createHorizontalGlue());
-        content.add(portsCard, BorderLayout.NORTH);
+
+        JPanel topCards = boxY();
+        topCards.add(buildRulesFileCard());
+        topCards.add(Box.createVerticalStrut(10));
+        topCards.add(portsCard);
+        content.add(topCards, BorderLayout.NORTH);
 
         JTabbedPane tabs = new JTabbedPane();
         tabs.setFont(UiTheme.font(13, Font.BOLD));
@@ -684,6 +692,40 @@ final class ShadowRelayFrame {
         content.add(tabs, BorderLayout.CENTER);
         page.add(content, BorderLayout.CENTER);
         return page;
+    }
+
+    private JComponent buildRulesFileCard() {
+        RoundPanel fileCard = card();
+        fileCard.setLayout(new BoxLayout(fileCard, BoxLayout.Y_AXIS));
+        JPanel head = new JPanel(new BorderLayout());
+        head.setOpaque(false);
+        head.setAlignmentX(Component.LEFT_ALIGNMENT);
+        head.setMaximumSize(new Dimension(Integer.MAX_VALUE, 24));
+        head.add(sectionTitle("独立规则文件"), BorderLayout.WEST);
+        head.add(textLabel("rules.json · 不含令牌", 11, Font.PLAIN, UiTheme.DIM), BorderLayout.EAST);
+        fileCard.add(head);
+        JLabel note = textLabel("<html>域名、端口与透明 IP/CIDR 独立保存为 <b>rules.json</b>，每次修改自动写入；<br>"
+                + "支持导入规则文件，或导入 client-bootstrap.json（只提取规则，不修改服务器地址、证书指纹与令牌）。</html>",
+                11, Font.PLAIN, UiTheme.MUTED);
+        note.setBorder(BorderFactory.createEmptyBorder(5, 0, 7, 0));
+        note.setToolTipText("独立规则文件位置：" + app.rulesPath());
+        fileCard.add(note);
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        actions.setOpaque(false);
+        actions.setAlignmentX(Component.LEFT_ALIGNMENT);
+        importRulesButton = new RoundButton("导入规则 JSON…", RoundButton.Kind.SECONDARY, 14, 8);
+        importRulesButton.addActionListener(e -> importRuleFile());
+        exportRulesButton = new RoundButton("导出当前规则…", RoundButton.Kind.GHOST, 14, 8);
+        exportRulesButton.addActionListener(e -> exportRuleFile());
+        actions.add(importRulesButton);
+        actions.add(Box.createHorizontalStrut(6));
+        actions.add(exportRulesButton);
+        actions.add(Box.createHorizontalStrut(10));
+        rulesFileStatusLabel = textLabel("独立保存于配置目录 · rules.json", 11, Font.PLAIN, UiTheme.MUTED);
+        rulesFileStatusLabel.setToolTipText(app.rulesPath().toString());
+        actions.add(rulesFileStatusLabel);
+        fileCard.add(actions);
+        return fileCard;
     }
 
     private JComponent buildDomainRulesTab() {
@@ -1137,6 +1179,115 @@ final class ShadowRelayFrame {
         updateSummaryLabels();
         applyEditingForState();
         refreshLive();
+    }
+
+    private void importRuleFile() {
+        if (busy || ruleBusy) {
+            return;
+        }
+        JFileChooser chooser = new JFileChooser();
+        chooser.setDialogTitle("选择规则文件（rules.json / shadowrelay-rules.json / client-bootstrap.json）");
+        chooser.setFileFilter(new FileNameExtensionFilter("ShadowRelay 规则或连接配置 (*.json)", "json"));
+        chooser.setCurrentDirectory(new File(System.getProperty("user.home", ".")));
+        if (chooser.showOpenDialog(frame) != JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+        Path selected = chooser.getSelectedFile().toPath();
+        if (app.state() == ClientApp.State.CONNECTED) {
+            ruleBusy = true;
+            rulesFileStatusLabel.setText("正在通过 RULE_SYNC 热同步导入的规则…");
+            rulesFileStatusLabel.setForeground(UiTheme.MUTED);
+            updateStateVisual();
+            new SwingWorker<Void, Void>() {
+                @Override
+                protected Void doInBackground() throws Exception {
+                    app.importRules(selected);
+                    return null;
+                }
+
+                @Override
+                protected void done() {
+                    ruleBusy = false;
+                    try {
+                        get();
+                        afterRuleFileImported(selected, true);
+                    } catch (Exception e) {
+                        if (e instanceof InterruptedException) {
+                            Thread.currentThread().interrupt();
+                        }
+                        Throwable cause = e instanceof ExecutionException && e.getCause() != null ? e.getCause() : e;
+                        rulesFileStatusLabel.setText("未应用：" + message(cause));
+                        rulesFileStatusLabel.setForeground(UiTheme.DANGER);
+                    }
+                    updateSummaryLabels();
+                    applyEditingForState();
+                    refreshLive();
+                }
+            }.execute();
+            return;
+        }
+        try {
+            app.importRules(selected);
+            afterRuleFileImported(selected, false);
+        } catch (Exception e) {
+            rulesFileStatusLabel.setText("未应用：" + message(e));
+            rulesFileStatusLabel.setForeground(UiTheme.DANGER);
+            updateSummaryLabels();
+            applyEditingForState();
+            refreshLive();
+        }
+    }
+
+    private void afterRuleFileImported(Path file, boolean live) {
+        syncFormFromConfig();
+        rebuildRuleRows();
+        rebuildIpRuleRows();
+        updateSummaryLabels();
+        applyEditingForState();
+        refreshLive();
+        ClientConfig cfg = app.config();
+        String how = live ? "已热同步服务器并生效" : "已保存本机，连接时自动同步服务器";
+        rulesFileStatusLabel.setText("已导入 " + file.getFileName() + " · " + cfg.rules.domains.size()
+                + " 个域名 · 端口 " + cfg.rules.ports + " · " + how);
+        rulesFileStatusLabel.setForeground(UiTheme.SUCCESS);
+        rulesFileStatusLabel.setToolTipText(file.toAbsolutePath().toString());
+    }
+
+    private void exportRuleFile() {
+        if (busy || ruleBusy) {
+            return;
+        }
+        JFileChooser chooser = new JFileChooser();
+        chooser.setDialogTitle("导出当前分流规则 JSON");
+        chooser.setFileFilter(new FileNameExtensionFilter("ShadowRelay 规则文件 (*.json)", "json"));
+        chooser.setCurrentDirectory(new File(System.getProperty("user.home", ".")));
+        chooser.setSelectedFile(new File(chooser.getCurrentDirectory(), "shadowrelay-rules.json"));
+        if (chooser.showSaveDialog(frame) != JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+        Path target = chooser.getSelectedFile().toPath();
+        if (!target.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".json")) {
+            target = target.resolveSibling(target.getFileName() + ".json");
+        }
+        if (Files.exists(target) && !target.toAbsolutePath().normalize().equals(app.rulesPath())) {
+            int answer = JOptionPane.showConfirmDialog(frame,
+                    "文件已存在，是否覆盖？\n" + target.toAbsolutePath().normalize(),
+                    "ShadowRelay", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
+            if (answer != JOptionPane.YES_OPTION) {
+                return;
+            }
+        }
+        try {
+            app.exportRules(target);
+            rulesFileStatusLabel.setText("已导出当前规则：" + target.getFileName() + "（不含令牌）");
+            rulesFileStatusLabel.setForeground(UiTheme.SUCCESS);
+            rulesFileStatusLabel.setToolTipText(target.toAbsolutePath().normalize().toString());
+        } catch (IOException | IllegalArgumentException e) {
+            rulesFileStatusLabel.setText("导出失败：" + message(e));
+            rulesFileStatusLabel.setForeground(UiTheme.DANGER);
+            JOptionPane.showMessageDialog(frame, "导出失败：\n" + message(e), "ShadowRelay",
+                    JOptionPane.ERROR_MESSAGE);
+        }
     }
 
     private void setRuleStatus(String text, Color color) {
@@ -1828,9 +1979,9 @@ final class ShadowRelayFrame {
             autoProxyCheck.setEnabled(allowSettings);
             importConfigButton.setEnabled(allowSettings);
             settingsTestButton.setEnabled(allowSettings);
-            if (transparentEnabledCheck != null) {
-                transparentEnabledCheck.setEnabled(allowSettings);
-            }
+        if (transparentEnabledCheck != null) {
+            transparentEnabledCheck.setEnabled(allowSettings);
+        }
             if (hadValue) {
                 if (!allowSettings) {
                     setSettingsStatus("连接期间连接设置已锁定；分流规则仍可在“分流规则”页实时热更新。", UiTheme.MUTED);
@@ -1851,6 +2002,12 @@ final class ShadowRelayFrame {
         }
         portsField.setEnabled(allowRules);
         applyPortsButton.setEnabled(allowRules);
+        if (importRulesButton != null) {
+            importRulesButton.setEnabled(allowRules);
+        }
+        if (exportRulesButton != null) {
+            exportRulesButton.setEnabled(allowRules);
+        }
         for (RoundButton button : ruleRemoveButtons) {
             button.setEnabled(allowRules);
         }

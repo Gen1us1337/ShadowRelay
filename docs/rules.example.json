@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "kind": "shadowrelay-rules",
+  "domains": [
+    "pixiv.net",
+    "pximg.net",
+    "youtube.com",
+    "googlevideo.com",
+    "example.com"
+  ],
+  "ports": [443, 80],
+  "ipCidrs": []
+}

@@ -20,10 +20,16 @@ ShadowRelay 0.1.0 · Windows x64 客户端（浏览器代理 + 规则实时热�
    龙娘与 Claude 大小姐原图（由使用者提供）。
 8. 默认分流域名已包含 Pixiv、YouTube、Google 账号/Gmail、Spotify、TikTok、Yandex、Pornhub、Instagram、X（Twitter）、
    Telegram、Discord 及它们依赖的静态/CDN 域名；可在“分流规则”页自行增删，自动热同步。
+9. “分流规则”页顶部的“独立规则文件”区域提供“导入规则 JSON…”与“导出当前规则…”：
+   规则（域名、端口与透明 IP/CIDR）单独保存在 %APPDATA%\ShadowRelay\rules.json（不含令牌/服务器），
+   每次修改自动写入；导入规则 JSON 会先校验，连接中则先 RULE_SYNC 到服务端，成功后才更新本机与 PAC；
+   也可以选择 client-bootstrap.json，但只提取其中的规则，不会修改服务器地址、证书指纹或令牌。
+   导出的文件名为 shadowrelay-rules.json，可备份、分享或给 Android 客户端导入。
 
 二、数据位置
 ------------
-配置文件：%APPDATA%\ShadowRelay\client.json（可读 JSON，程序修改后自动保存）
+连接配置：%APPDATA%\ShadowRelay\client.json（服务器、代理、超时等；规则以 rules.json 为准）
+分流规则：%APPDATA%\ShadowRelay\rules.json（独立规则文件：domains / ports / ipCidrs，不含令牌；每次规则修改自动写入）
 客户端令牌：%APPDATA%\ShadowRelay\secrets\client.token（独立文件，不写入 client.json）
 运行日志：%APPDATA%\ShadowRelay\logs\client.log（只记录连接元数据）
 代理恢复快照：%APPDATA%\ShadowRelay\proxy-state.properties
@@ -32,7 +38,13 @@ ShadowRelay 0.1.0 · Windows x64 客户端（浏览器代理 + 规则实时热�
 如果在图形界面修改连接设置，有效内容会在约 0.7 秒后自动保存；连接期间连接设置会锁定，
 断开后可继续修改。**“分流规则”页的域名、端口在已连接状态下仍可增删/修改**：客户端会先
 以新的 TLS 连接发送 RULE_SYNC 数据包，服务端校验令牌后热替换白名单并写回 server.json，
-成功后再更新本地配置与 PAC；无需重启客户端或服务端。服务端需为包含 RULE_SYNC 支持的新版。
+成功后再更新本地 rules.json/client.json 与 PAC；无需重启客户端或服务端。服务端需为包含 RULE_SYNC 支持的新版。
+
+导出/导入规则文件格式（schemaVersion=1、kind="shadowrelay-rules"）：
+  { "schemaVersion": 1, "kind": "shadowrelay-rules", "domains": ["pixiv.net"], "ports": [443, 80], "ipCidrs": [] }
+  - domains：域名后缀（子域一并匹配）；ports：1–65535；ipCidrs：透明 IP/CIDR 规则（仅 Windows 透明模式使用，可省略）。
+  - 导入 Android 导出的规则文件（不含 ipCidrs）时，将保留本机现有的透明 IP/CIDR 规则。
+  - 规则导入不改变服务器地址、证书指纹或客户端令牌；选择 client-bootstrap.json 时同样只提取规则。
 
 三、系统代理与恢复
 ------------------
@@ -58,6 +70,8 @@ HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings\AutoConfigURL�
 五、故障排查
 ------------
 * 导入配置失败：确认文件是服务端 data/client-bootstrap.json，文件未被截断或修改。
+* 导入分流规则失败：确认 JSON 对象包含 domains 与 ports 数组（端口为 1–65535 的整数）；具体原因显示在“分流规则”页。
+  导入的规则文件若含未知字段、非法域名/端口/ CIDR 或与现有 CIDR 重叠，会拒绝应用并保留原规则。
 * 提示证书指纹不匹配：服务器可能重新初始化过或证书不同；重新下载并导入最新 bootstrap。
 * 提示令牌无效：同上；服务端重新初始化会轮换令牌。
 * 点击启动失败：请查看“运行日志”页和 %APPDATA%\ShadowRelay\logs\client.log；

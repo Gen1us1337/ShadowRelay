@@ -44,6 +44,7 @@ Windows 图形客户端 + Android 客户端（方案 A，Android 10+）+ Linux �
 - **默认域名清单**：内置 Pixiv、YouTube、Google 账号/Gmail、Spotify、TikTok、Yandex、Pornhub、Instagram/Facebook、X（Twitter）、Telegram、Discord 及所需 CDN/静态资源域名，可随时在线增删。
 - **Windows 图形客户端（Swing + FlatLaf）**：
   - 概览、分流规则、连接设置、运行日志四页；
+  - 分流规则独立保存为 `%APPDATA%\ShadowRelay\rules.json`（域名/端口/透明 IP/CIDR，不含令牌），规则页支持**导入规则 JSON / 导出当前规则**，也兼容 Android 导出的规则文件与 `client-bootstrap.json`（只提取规则）；
   - **四套外观主题**：`霓虹玻璃`、`晴空霜光`、`绯月典藏`、`紫罗兰星轨`，设置中一键切换并保存；
   - 启动时连笔字描边动画、页面切换过渡、加载进度条、可收起/自动隐藏侧边栏；
   - 响应式布局，窗口最小可缩到 **440 × 500**，概览页可纵向滚动；
@@ -326,7 +327,7 @@ cd android
 - 各目标站点可能按地区、IP 类型（机房/数据中心）与版权策略限制访问；本项目不保证任何特定网站或内容的可用性。
 - 发布包目前不随仓库提交（`dist/` 被忽略）；请从 Releases 获取已构建包（若存在）或按文档构建。
 - **Android（方案 A，Android 10+）**：依赖浏览器遵守 Android VPN 的系统 HTTP 代理；不处理 UDP/QUIC/WebRTC；不遵守代理的 App 在 VPN 开启时可能无法联网。若需强制接管全部 IP 流量，需要后续方案 B（TUN + 用户态 TCP/IP 引擎）。当前 APK 仅完成编译/签名/界面与协议静态验证，尚未在实体机验收。
-- **当前发布**：[v0.2.1](https://github.com/Gen1us1337/ShadowRelay/releases/tag/v0.2.1) 提供 Windows x64、Linux x64、Android debug 与自签名 APK 及 `SHA256SUMS.txt`；发布说明见 [docs/releases/v0.2.1.md](docs/releases/v0.2.1.md)。
+- **当前发布**：[v0.2.2](https://github.com/Gen1us1337/ShadowRelay/releases/tag/v0.2.2) 提供 Windows x64、Linux x64、Android debug 与自签名 APK 及 `SHA256SUMS.txt`；本版 Windows/Linux 重建并加入独立 `rules.json` 与规则导入/导出，发布说明见 [docs/releases/v0.2.2.md](docs/releases/v0.2.2.md)（上一版 [v0.2.1](docs/releases/v0.2.1.md)）。
 
 ## 许可证与第三方声明
 
@@ -343,7 +344,7 @@ cd android
 
 - [使用教程（详细版）](docs/USAGE.md)
 - [Android 客户端使用与构建（方案 A）](android/README.md)
-- [v0.2.1 发布说明](docs/releases/v0.2.1.md)
+- [v0.2.2 发布说明](docs/releases/v0.2.2.md)（[v0.2.1](docs/releases/v0.2.1.md)）
 - [架构设计](docs/architecture.md)
 - [协议 v1 规范](docs/protocol.md)
 - [ADR-001：浏览器代理模式优先](docs/decisions/ADR-001-browser-proxy-first.md)

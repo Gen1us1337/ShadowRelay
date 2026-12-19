@@ -103,6 +103,7 @@ class ClientAppFlowTest {
 
             // 测试期间不触碰 Windows 系统代理注册表。
             imported.proxy.autoConfigureSystemProxy = false;
+            imported.proxy.listenPort = freeLoopbackPort();
             imported.rules.ports = new ArrayList<>(List.of(80, 443));
             imported.validate();
             client.updateConfig(imported);
@@ -179,6 +180,12 @@ class ClientAppFlowTest {
 
         LocalApp(ClientApp app) {
             this.app = app;
+        }
+    }
+
+    private static int freeLoopbackPort() throws IOException {
+        try (ServerSocket probe = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            return probe.getLocalPort();
         }
     }
 

@@ -82,6 +82,9 @@ ShadowRelay 0.1.0 · Linux x86_64 发行包（浏览器代理 + 规则实时热�
 5. “连接设置 → 外观主题”可随时切换四套主题（霓虹玻璃 / 晴空霜光 / 绯月典藏 / 紫罗兰星轨），
    实时生效并保存到 ui-preferences.json，不中断连接。应用图标与看板娘使用龙娘、Claude 大小姐原图。
 6. 已连接时也可在“分流规则”页增删域名、调整端口，客户端会自动 RULE_SYNC 到香港服务端并热生效。
+   “分流规则”页还提供“导入规则 JSON…”与“导出当前规则…”：规则独立保存在 %APPDATA%\ShadowRelay\rules.json
+   （域名、端口与透明 IP/CIDR，不含令牌）；支持导入 ShadowRelay 规则文件、Android 导出的规则文件或
+   client-bootstrap.json（只提取规则，不改服务器与令牌）。
 7. 退出时请使用窗口关闭按钮并确认；程序会断开连接并恢复原来的 Windows 自动代理设置。
    若异常退出，重新打开应用会清理仍属于 ShadowRelay 的残留 PAC 设置；
    也可以运行：ShadowRelay.exe --restore-proxy
@@ -108,10 +111,10 @@ Linux 终端版不会自动修改桌面系统代理；启动后会显示 PAC 地
 
 服务端配置：data/server.json
 服务端日志：data/logs/server.log（按 2 MiB 轮转）
-Windows 配置：%APPDATA%\ShadowRelay\client.json
+Windows 配置：%APPDATA%\ShadowRelay\client.json（规则独立保存为 %APPDATA%\ShadowRelay\rules.json）
 Windows 令牌：  %APPDATA%\ShadowRelay\secrets\client.token
 Windows 日志：  %APPDATA%\ShadowRelay\logs\client.log
-Linux 配置：    ${XDG_CONFIG_HOME:-$HOME/.config}/shadowrelay/client.json
+Linux 配置：    ${XDG_CONFIG_HOME:-$HOME/.config}/shadowrelay/client.json（规则独立保存为同目录 rules.json）
 
 服务端重新初始化（菜单 [1] 或 --init --force）会轮换证书和令牌，旧客户端必须重新导入。
 服务端白名单与客户端分流域名已通过 RULE_SYNC 联动：客户端添加/移除域名或修改端口时会发送
