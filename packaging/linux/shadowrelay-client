@@ -1,0 +1,11 @@
+#!/bin/sh
+# ShadowRelay Linux 终端客户端（不使用桌面图形界面）。默认进入编号菜单。
+set -eu
+BASE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+JAVA="$BASE/runtime/bin/java"
+CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/shadowrelay/client.json"
+exec "$JAVA" \
+  --enable-native-access=ALL-UNNAMED \
+  -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 \
+  -jar "$BASE/lib/shadowrelay-client.jar" \
+  --config "$CONFIG" "$@"

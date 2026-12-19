@@ -1,0 +1,27 @@
+# 构建输出
+target/
+dist/
+*.class
+*.jar
+
+# IDEA / 本机工具
+.idea/
+*.iml
+.tools/
+
+# 运行数据与密钥：绝不提交
+data/
+logs/
+**/logs/
+secrets/
+*.token
+client-bootstrap.json
+server.key
+server.crt
+*.p12
+*.pfx
+
+# 本机临时文件
+*.tmp
+*.bak
+*.log

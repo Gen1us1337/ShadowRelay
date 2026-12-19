@@ -1,0 +1,22 @@
+ShadowRelay 0.1.0 third-party notices
+====================================
+
+Eclipse Temurin JRE 25 (Linux runtime bundled in ShadowRelay-Linux-x64)
+  Copyright Eclipse Adoptium / OpenJDK contributors.
+  GPLv2 with Classpath Exception; additional licenses are included in runtime/legal/.
+  Source and binaries: https://adoptium.net/
+
+FlatLaf 3.5.4 (Windows UI)
+  Apache License 2.0 — https://github.com/JFormDesigner/FlatLaf
+
+Jackson Databind / Core / Annotations 2.17.2 (JSON configuration)
+  Apache License 2.0 — https://github.com/FasterXML/jackson
+
+Bouncy Castle bcpkix/bcprov 1.78.1 (self-signed certificate generation; TLS provider utilities)
+  Bouncy Castle Licence (MIT-style) — https://www.bouncycastle.org/licence.html
+
+JUnit Jupiter 5.10.3 is used for tests only and is not part of any runtime distribution.
+WinDivert (experimental transparent-IP mode) is not enabled or bundled in this 0.1.0 package.
+Mascot artwork (dragon girl and ojousama) was provided by the user for this project's UI;
+no third-party character assets are downloaded at runtime.
+The ShadowRelay application's own source code is not given an additional license by this notice.

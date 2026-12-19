@@ -1,0 +1,10 @@
+#!/bin/sh
+# ShadowRelay Linux 服务端控制台。默认进入终端菜单；参数透传，例如 --run、--menu、--init。
+set -eu
+BASE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+JAVA="$BASE/runtime/bin/java"
+exec "$JAVA" \
+  --enable-native-access=ALL-UNNAMED \
+  -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 \
+  -jar "$BASE/lib/shadowrelay-server.jar" \
+  --config "$BASE/data/server.json" "$@"
