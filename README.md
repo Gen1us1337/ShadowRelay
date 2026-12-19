@@ -103,7 +103,7 @@ java --enable-native-access=ALL-UNNAMED -jar shadowrelay-server/target/shadowrel
 java --enable-native-access=ALL-UNNAMED -jar shadowrelay-client/target/shadowrelay-client.jar
 ```
 
-> `dist/` 已被 `.gitignore` 忽略，不纳入源码仓库。预编译发行包（带运行时、启动脚本/EXE、图标与说明）请查看 GitHub **Releases**（如已发布），或按 [docs/USAGE.md](docs/USAGE.md) 的“打包”小节自行生成。
+> `dist/` 已被 `.gitignore` 忽略，不纳入源码仓库。预编译发行包（带运行时、启动脚本/EXE、图标与说明）请查看 GitHub **[Releases](https://github.com/Gen1us1337/ShadowRelay/releases/latest)**，或按 [docs/USAGE.md](docs/USAGE.md) 的“打包”小节自行生成。
 
 ### 2. 在 Linux 服务器上初始化并启动
 
@@ -326,6 +326,7 @@ cd android
 - 各目标站点可能按地区、IP 类型（机房/数据中心）与版权策略限制访问；本项目不保证任何特定网站或内容的可用性。
 - 发布包目前不随仓库提交（`dist/` 被忽略）；请从 Releases 获取已构建包（若存在）或按文档构建。
 - **Android（方案 A，Android 10+）**：依赖浏览器遵守 Android VPN 的系统 HTTP 代理；不处理 UDP/QUIC/WebRTC；不遵守代理的 App 在 VPN 开启时可能无法联网。若需强制接管全部 IP 流量，需要后续方案 B（TUN + 用户态 TCP/IP 引擎）。当前 APK 仅完成编译/签名/界面与协议静态验证，尚未在实体机验收。
+- **当前发布**：[v0.2.1](https://github.com/Gen1us1337/ShadowRelay/releases/tag/v0.2.1) 提供 Windows x64、Linux x64、Android debug 与自签名 APK 及 `SHA256SUMS.txt`；发布说明见 [docs/releases/v0.2.1.md](docs/releases/v0.2.1.md)。
 
 ## 许可证与第三方声明
 
@@ -342,6 +343,7 @@ cd android
 
 - [使用教程（详细版）](docs/USAGE.md)
 - [Android 客户端使用与构建（方案 A）](android/README.md)
+- [v0.2.1 发布说明](docs/releases/v0.2.1.md)
 - [架构设计](docs/architecture.md)
 - [协议 v1 规范](docs/protocol.md)
 - [ADR-001：浏览器代理模式优先](docs/decisions/ADR-001-browser-proxy-first.md)

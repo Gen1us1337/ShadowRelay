@@ -48,6 +48,8 @@ android/app/build/outputs/apk/debug/app-debug.apk
 android/app/build/outputs/apk/release/app-release.apk
 ```
 
+已发布的侧载 APK（Android 10+）：请查看 GitHub Releases 的 [v0.2.1](https://github.com/Gen1us1337/ShadowRelay/releases/tag/v0.2.1)（`ShadowRelay-0.2.1-android-debug.apk` / `ShadowRelay-0.2.1-android-release-selfsigned.apk`），或使用上述本地构建输出。
+
 - `debug` 版包名 `org.shadowrelay.android.debug`，用于真机测试；
 - `release` 版包名 `org.shadowrelay.android`，同样使用 **Android debug key 自签名**（见下文“构建说明”），仅用于侧载测试，**不要用于正式分发**。
 
