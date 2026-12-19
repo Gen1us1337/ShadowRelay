@@ -86,7 +86,7 @@ public class ShadowVpnService extends VpnService {
             if (stopping) {
                 return;
             }
-            app.log("服务器白名单已热同步：" + (syncMessage == null || syncMessage.isBlank() ? "OK" : syncMessage));
+            app.log("服务器白名单已热同步：" + (syncMessage == null || syncMessage.trim().isEmpty() ? "OK" : syncMessage));
             app.startProxy();
             if (stopping) {
                 app.stopProxy();

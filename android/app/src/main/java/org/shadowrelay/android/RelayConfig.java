@@ -89,10 +89,10 @@ final class RelayConfig {
     }
 
     boolean isConfigured() {
-        return serverHost != null && !serverHost.isBlank()
+        return serverHost != null && !serverHost.trim().isEmpty()
                 && serverPort > 0 && serverPort <= 65535
                 && tlsCertSha256 != null && tlsCertSha256.matches("[0-9a-fA-F]{64}")
-                && token != null && !token.isBlank()
+                && token != null && !token.trim().isEmpty()
                 && domains != null && !domains.isEmpty()
                 && ports != null && !ports.isEmpty();
     }

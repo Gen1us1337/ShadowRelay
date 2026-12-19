@@ -43,7 +43,7 @@ final class RelayClient {
         final int status;
 
         RelayException(int status, String message) {
-            super(message == null || message.isBlank() ? ("服务器返回错误码 " + status) : message);
+            super(message == null || message.trim().isEmpty() ? ("服务器返回错误码 " + status) : message);
             this.status = status;
         }
     }

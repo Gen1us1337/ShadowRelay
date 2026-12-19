@@ -2,7 +2,9 @@ package org.shadowrelay.android;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -123,11 +125,20 @@ final class RelayApp {
     private void loadRecentLogs() {
         try {
             if (logFile.isFile()) {
-                String all = new String(java.nio.file.Files.readAllBytes(logFile.toPath()), StandardCharsets.UTF_8);
-                String[] lines = all.split("\\R");
+                String all;
+                try (FileInputStream in = new FileInputStream(logFile)) {
+                    ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+                    byte[] chunk = new byte[8192];
+                    int n;
+                    while ((n = in.read(chunk)) != -1 && buffer.size() < 1024 * 1024) {
+                        buffer.write(chunk, 0, n);
+                    }
+                    all = new String(buffer.toByteArray(), StandardCharsets.UTF_8);
+                }
+                String[] lines = all.split("\\r?\\n");
                 int start = Math.max(0, lines.length - 100);
                 for (int i = start; i < lines.length; i++) {
-                    if (!lines[i].isBlank()) {
+                    if (!lines[i].trim().isEmpty()) {
                         logs.add(lines[i]);
                     }
                 }
@@ -308,7 +319,7 @@ final class RelayApp {
                 config = candidate;
                 candidate.save(prefs);
             }
-            log(successText + "；服务器白名单已热同步：" + (msg == null || msg.isBlank() ? "OK" : msg));
+            log(successText + "；服务器白名单已热同步：" + (msg == null || msg.trim().isEmpty() ? "OK" : msg));
         } else {
             synchronized (lock) {
                 config = candidate;
