@@ -216,6 +216,7 @@ Windows 客户端 **连接设置 → 外观主题** 提供四套预设：
 - 遵守系统代理的浏览器（Chrome/Edge/系统 WebView 系等）把 HTTP/HTTPS 请求交给本机代理；
 - **规则内域名** → 经 TLS 1.3 + 证书指纹固定 + 令牌的现有 ShadowRelay 协议隧道到你的服务器；**规则外域名** → 手机本地直连，不经过服务器；
 - 连接中增删域名/端口同样走 `RULE_SYNC` 热同步，失败不改本机规则；导入仍使用服务端生成的 `client-bootstrap.json`；
+- **分流规则独立配置**：域名/端口单独保存为 `rules.json`（不含令牌），在“分流规则”页支持**导入规则 JSON / 导出当前规则**，也支持从 `client-bootstrap.json` 只提取规则；连接中导入会先 `RULE_SYNC` 成功再应用。
 - 已移植**四套主题**、龙娘/Claude 看板娘、龙娘应用图标、启动连笔字/进度条、页面过渡、侧栏抽屉、加载动画，并做手机比例/横竖屏适配；
 - 原生层为 Android Java 客户端（不直接运行 Windows JAR）：TLS 指纹固定、`OPEN/DATA/FIN/RST/PING/PONG/RULE_SYNC` 与现有服务端逐字段核对一致；UI 用本地 WebView 资源，无远程依赖。
 

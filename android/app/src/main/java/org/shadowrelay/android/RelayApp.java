@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -25,6 +26,7 @@ final class RelayApp {
     private static RelayApp instance;
     private final SharedPreferences prefs;
     private final File logFile;
+    private final File rulesFile;
     private final Object lock = new Object();
     private final List<String> logs = Collections.synchronizedList(new ArrayList<>());
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
@@ -34,6 +36,8 @@ final class RelayApp {
     private volatile boolean busy;
     private volatile String busyText = "";
     private volatile String lastError = "";
+    private volatile String lastNotice = "";
+    private final AtomicInteger noticeSeq = new AtomicInteger(0);
     private volatile long lastLatency = -1;
     private volatile LocalProxy proxy;
     private final AtomicLong statActive = new AtomicLong();
@@ -44,8 +48,10 @@ final class RelayApp {
     private RelayApp(Context context) {
         prefs = context.getSharedPreferences("shadowrelay", Context.MODE_PRIVATE);
         logFile = new File(context.getFilesDir(), "client.log");
+        rulesFile = new File(context.getFilesDir(), RulesFile.FILE_NAME);
         config = RelayConfig.load(prefs);
         loadRecentLogs();
+        loadStandaloneRules();
     }
 
     static synchronized RelayApp get(Context context) {
@@ -147,6 +153,44 @@ final class RelayApp {
         }
     }
 
+    /** 规则独立存放于 filesDir/rules.json；首次从旧版本升级时用原 prefs 中的规则生成该文件。 */
+    private void loadStandaloneRules() {
+        if (rulesFile.isFile()) {
+            try {
+                RulesFile.Rules stored = RulesFile.parse(RulesFile.read(rulesFile));
+                RelayConfig c = config.copy();
+                c.domains = stored.domains;
+                c.ports = stored.ports;
+                c.save(prefs);
+                config = c;
+                return;
+            } catch (Exception e) {
+                String message = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                log("独立规则文件读取失败，已回退到本地配置：" + message);
+            }
+        }
+        if (!config.domains.isEmpty()) {
+            try {
+                RulesFile.write(rulesFile, config);
+            } catch (IOException e) {
+                log("初始化独立规则文件失败：" + e.getMessage());
+            }
+        }
+    }
+
+    private void saveStandaloneRules(RelayConfig cfg) {
+        try {
+            RulesFile.write(rulesFile, cfg);
+        } catch (IOException e) {
+            log("独立规则文件写入失败（连接中的规则已在内存/服务端生效）：" + e.getMessage());
+        }
+    }
+
+    private void notice(String message) {
+        lastNotice = message;
+        noticeSeq.incrementAndGet();
+    }
+
     void statsConnectionOpened() {
         statActive.incrementAndGet();
         statTotal.incrementAndGet();
@@ -174,6 +218,8 @@ final class RelayApp {
             o.put("busy", busy);
             o.put("busyText", busyText);
             o.put("lastError", lastError);
+            o.put("lastNotice", lastNotice);
+            o.put("noticeSeq", noticeSeq.get());
             o.put("latency", lastLatency);
             o.put("theme", c.theme);
             o.put("host", c.serverHost);
@@ -238,6 +284,11 @@ final class RelayApp {
             }
             c.ports = RelayConfig.parsePorts(RelayConfig.normalizePorts(ports));
             c.theme = RelayConfig.isTheme(config.theme) ? config.theme : "neon";
+            try {
+                RulesFile.write(rulesFile, c);
+            } catch (IOException e) {
+                throw new IOException("规则文件写入失败：" + e.getMessage(), e);
+            }
             c.save(prefs);
             config = c;
             lastError = "";
@@ -307,6 +358,27 @@ final class RelayApp {
         });
     }
 
+    /** 从独立 rules.json（或现有 client-bootstrap.json，仅取 domains/ports）导入规则。 */
+    void importRulesAsync(String text) {
+        if (busy) {
+            lastError = "正在处理其他操作，请稍候再导入规则";
+            return;
+        }
+        submit("正在导入分流规则…", () -> {
+            RulesFile.Rules rules = RulesFile.parse(text);
+            RelayConfig c = config.copy();
+            c.domains = rules.domains;
+            c.ports = rules.ports;
+            applyRules(c, "已导入分流规则文件：" + c.domains.size() + " 个域名，端口 "
+                    + RelayConfig.normalizePorts(c.ports));
+            notice("分流规则导入成功：" + c.domains.size() + " 个域名");
+        });
+    }
+
+    String exportRulesJson() {
+        return RulesFile.toJson(config);
+    }
+
     private void applyRules(RelayConfig candidate, String successText) throws Exception {
         if (vpnRunning) {
             String msg;
@@ -319,12 +391,14 @@ final class RelayApp {
                 config = candidate;
                 candidate.save(prefs);
             }
+            saveStandaloneRules(candidate);
             log(successText + "；服务器白名单已热同步：" + (msg == null || msg.trim().isEmpty() ? "OK" : msg));
         } else {
             synchronized (lock) {
                 config = candidate;
                 candidate.save(prefs);
             }
+            saveStandaloneRules(candidate);
             log(successText + "（已保存本机；连接时会自动热同步服务端）");
         }
     }

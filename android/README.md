@@ -3,7 +3,7 @@
 **Android 10+ 的手机 VPN + 系统 HTTP 代理版 ShadowRelay。**  
 四套主题、看板娘、龙娘应用图标、启动/页面/加载动画已全部移植到手机比例；服务器、协议与 `server.json` **保持现有版本不变**。
 
-> 版本：`0.2.0-android` · 最低 **Android 10（API 29）** · 目标 SDK 35 · 仅限非商业使用（PolyForm Noncommercial 1.0.0）。
+> 版本：`0.2.1-android` · 最低 **Android 10（API 29）** · 目标 SDK 35 · 仅限非商业使用（PolyForm Noncommercial 1.0.0）。
 
 ![Android 霓虹玻璃主题](../docs/images/android-neon.png)
 ![Android 晴空霜光主题](../docs/images/android-frost.png)
@@ -34,6 +34,7 @@ Android 没有桌面系统那种全局 PAC，也不允许普通应用直接给�
 - **动画**：启动时渐显的连笔字 `ShadowRelay` 与流光进度条、页面切换过渡、侧栏抽屉滑入、状态加载动画、实时连接统计。
 - **手机化适配**：竖屏单列卡片、2×2（宽屏 4 列）统计网格、自动收起的侧栏抽屉、触控大按钮、横竖屏即时响应、四主题配套状态栏/导航栏配色（`ThemeColors`）。
 - **四页**：概览（连接/节点/规则预览/看板娘助手）、分流规则（增删域名、修改端口）、连接设置（导入 bootstrap、测试节点、主题）、运行日志。
+- **独立规则文件与导入/导出**：规则单独保存为 `filesDir/rules.json`（不含服务器地址、指纹或令牌），可在“分流规则”页**导入规则 JSON**、**导出当前规则**；也兼容直接选择 `client-bootstrap.json`（只提取 `domains`/`ports`）。导入连接中会先 `RULE_SYNC` 成功再应用，失败不应用。
 - **真实客户端协议**：Android 原生 Java 实现（不是把 Windows JAR 塞进 APK）：TLS 1.3 指纹固定、`OPEN / OPEN_RESULT / DATA / FIN / RST / PING / PONG / RULE_SYNC / RULE_SYNC_RESULT`，与现有服务端逐字段核对兼容。
 - **安全存储与隐私**：令牌只保存在应用私有 `SharedPreferences`（随卸载清除），不写日志；日志只有连接元数据与统计。
 - **前台服务通知**：VPN 运行时有常驻通知；Android 13+ 会请求通知权限（拒绝也不影响 VPN，只是通知可能不显示）。
@@ -75,6 +76,35 @@ android/app/build/outputs/apk/release/app-release.apk
 - **已连接时**：每次修改都会先在后台向现有服务器发送完整期望白名单（域名 + 端口，IPv4/CIDR 为空）；服务器返回成功后更新本机；**失败则本机不更新并弹回错误**，不会出现“本机以为改了、服务器没改”。
 - **不用重启服务端**；新连接立即按新白名单生效，已有连接不受影响。完整协议字段见 [`docs/protocol.md`](../docs/protocol.md)。
 - 支持规则：域名后缀（`pixiv.net` 同时匹配 `www.pixiv.net` 等子域，`*.example.com` 输入会自动去掉 `*.`）；端口白名单对全部域名生效；最多 256 个域名、64 个端口。
+
+### 独立规则 JSON（`rules.json`）与导入/导出
+
+规则与连接配置现已**分开存储**：服务器地址、端口、证书指纹、令牌与主题仍由“连接设置/导入 bootstrap”管理；**域名与端口只保存在独立的 `rules.json`**（应用私有目录 `filesDir/rules.json`），每次增删域名/改端口/导入规则都会同步重写该文件。旧版本升级时，首次启动会自动用原配置中的规则生成 `rules.json`。
+
+在 **分流规则** 页：
+
+- **导入规则 JSON**：调用系统文件选择器，选择独立规则文件（或 `client-bootstrap.json`，只取规则）：
+  - 未连接 VPN：解析校验成功后立即保存本机并写入 `rules.json`；连接时自动热同步服务器；
+  - 已连接 VPN：先向服务器发 `RULE_SYNC`，**成功后才更新本机与 `rules.json`**；失败则本机规则不变、页面提示错误；
+  - 不会修改服务器地址、证书指纹、令牌，也不会自行连接新服务器。
+- **导出当前规则**：调用系统“保存文件”，默认文件名 `shadowrelay-rules.json`，内容为独立规则 JSON（**不含令牌**），可用于备份、分享或其它设备导入。
+
+格式（示例文件：[`rules.example.json`](rules.example.json)）：
+
+```json
+{
+  "schemaVersion": 1,
+  "kind": "shadowrelay-rules",
+  "domains": ["pixiv.net", "pximg.net", "youtube.com", "googlevideo.com"],
+  "ports": [443, 80]
+}
+```
+
+- `domains`：必填、至少 1 个；域名后缀规则，最多 256 个；也可写 `*.example.com`（会自动去掉 `*.`）。
+- `ports`：必填、至少 1 个，1–65535，最多 64 个。
+- `kind`：独立规则文件应为 `shadowrelay-rules`（若选择了带 `serverHost`/`token` 的 bootstrap 文件则会按 bootstrap 识别并只取规则）。
+- Android 端只支持域名 + 端口；即使文件里带有 `ipCidrs` 也不会导入/同步（当前方案 A 只用域名规则）。
+- 导入文件大小限制 512 KiB。
 
 ## 手机特色化与主题
 
@@ -156,7 +186,8 @@ android/
       │  ├─ RelayClient.java                 TLS 1.3 指纹固定 + 协议 v1 帧/控制负载实现
       │  ├─ Remote.java                      上游抽象（隧道 / 直连）
       │  ├─ LocalProxy.java                  127.0.0.1:17890 本地 HTTP 代理（CONNECT/普通 HTTP、直连回退）
-      │  ├─ RelayApp.java                    进程状态、日志/统计、规则热同步串行队列、JSON 状态
+      │  ├─ RelayApp.java                    进程状态、日志/统计、规则热同步串行队列、JSON 状态、规则文件迁移
+      │  ├─ RulesFile.java                   独立 rules.json 的解析/校验/原子写入（可兼容 bootstrap 提取）
       │  ├─ ShadowVpnService.java            前台 VPN 服务、setHttpProxy、启动校验/断开清理
       │  ├─ MainActivity.java                WebView 容器、ShadowBridge JS 接口、VPN 授权/文件选择
       │  └─ ThemeColors.java                 四主题系统栏颜色
@@ -166,6 +197,8 @@ android/
       │  └─ icon-128.png / icon-256.png
       └─ res/                               mipmap 龙娘图标各密度、通知图标、主题样式
 ```
+
+仓库根目录另有 `android/rules.example.json` 作为可导入的示例规则文件。
 
 ### 改服务端了吗？
 
@@ -187,6 +220,8 @@ android/
 - [ ] Chrome / Edge / 系统浏览器访问规则内域名（如 `pixiv.net`）：能打开；日志出现“已放行（隧道）”；服务端日志有对应连接；
 - [ ] 访问规则外域名（如 `example.com`）：能打开；日志出现“直连：…”；服务端无该连接；
 - [ ] 连接中 → 分流规则 → 添加一个测试域名/移除一个域名：状态“处理中…”，成功后日志“服务器白名单已热同步”；失败时提示错误且域名未变；
+- [ ] 分流规则 → **导出当前规则** 保存 `shadowrelay-rules.json`；修改本机规则后再 **导入规则 JSON**，确认域名与端口恢复且日志/服务端白名单同步；
+- [ ] 连接中导入规则：先热同步服务器，成功后才生效；失败时本机规则不变；
 - [ ] 连接中切换四主题：VPN 不断、状态仍“已连接”；
 - [ ] 横屏/分屏/返回键：侧栏自动收起、回概览；
 - [ ] 概览 → 断开连接：通知消失、系统 VPN 标志消失、网络恢复；

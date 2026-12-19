@@ -136,6 +136,15 @@
                 <div class="card-head"><h3>分流规则</h3><span class="live"><i></i>实时热同步</span></div>
                 <p class="muted">命中域名的请求经香港节点访问，其他域名由本机直连。连接中修改会先发 <b>RULE_SYNC</b> 给服务器，成功后立即生效，无需重启服务端。</p>
             </div>
+            <div class="card rule-io-card">
+                <div class="card-head"><h3>独立规则文件</h3><span class="tiny-tag">rules.json</span></div>
+                <p class="muted">导入规则文件只替换 <b>域名与端口</b>，不会改服务器地址、证书指纹或令牌。连接中导入会先热同步服务器，失败不应用；未连接时只保存本机。也可以选择 <b>client-bootstrap.json</b>，只提取其中的规则。</p>
+                <div class="button-row">
+                    <button id="importRulesBtn" class="btn primary small"><svg class="ic"><use xlink:href="#ic-upload"></use></svg>导入规则 JSON</button>
+                    <button id="exportRulesBtn" class="btn secondary small">导出当前规则</button>
+                </div>
+                <p class="hint">导出文件名为 <b>shadowrelay-rules.json</b>，含 schemaVersion / kind / domains / ports，<b>不含令牌</b>，可备份或分享。独立规则文件与主配置分开保存。</p>
+            </div>
             <div class="card ports-card">
                 <label class="field-label">允许的目标端口</label>
                 <div class="input-row">

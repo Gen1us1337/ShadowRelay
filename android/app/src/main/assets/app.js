@@ -8,6 +8,7 @@
     var lastLogsText = null;
     var lastRulesKey = null;
     var lastErrorShown = "";
+    var lastNoticeSeq = -1;
     var toastTimer = null;
     var pages = {
         overview: ["概览", "安全通道与实时流量"],
@@ -141,6 +142,17 @@
         if (isBusy() || state.vpnRunning) { toast("请先断开 VPN 再导入连接配置"); return; }
         bridge.pickBootstrap();
     }
+    function handleImportRules() {
+        if (!bridge) { toast("浏览器预览模式无法选择文件"); return; }
+        if (isBusy()) { toast(state && state.busyText ? state.busyText : "正在处理…"); return; }
+        bridge.pickRules();
+    }
+    function handleExportRules() {
+        if (!isConfigured()) { toast("请先导入连接配置，再导出当前规则"); return; }
+        if (isBusy()) { toast(state && state.busyText ? state.busyText : "正在处理…"); return; }
+        if (bridge) bridge.exportRules();
+        else toast("[预览] 已导出 shadowrelay-rules.json（mock）");
+    }
     function handleAddDomain() {
         if (isBusy()) { toast(state && state.busyText ? state.busyText : "正在处理…"); return; }
         var input = $("domainInput");
@@ -187,6 +199,7 @@
         var starting = !!state.vpnStarting;
         var busy = !!state.busy;
         var configured = !!state.configured;
+        var ruleLocked = busy || starting;
         var domains = state.domains || [];
         var ports = state.ports || [];
 
@@ -242,22 +255,24 @@
         if (document.activeElement !== portsInput && portsInput.value !== ports.join(",")) {
             portsInput.value = ports.join(",");
         }
-        $("portsInput").disabled = busy;
-        $("domainInput").disabled = busy;
-        $("addDomainBtn").disabled = busy;
-        $("applyPortsBtn").disabled = busy;
-        $("ruleBusyHint").textContent = busy
-            ? (state.busyText || "正在处理…")
+        $("portsInput").disabled = ruleLocked;
+        $("domainInput").disabled = ruleLocked;
+        $("addDomainBtn").disabled = ruleLocked;
+        $("applyPortsBtn").disabled = ruleLocked;
+        $("importRulesBtn").disabled = ruleLocked;
+        $("exportRulesBtn").disabled = !configured || ruleLocked;
+        $("ruleBusyHint").textContent = ruleLocked
+            ? (state.busyText || (starting ? "正在连接…" : "正在处理…"))
             : (running ? "连接中修改会自动热同步到服务器；失败不会应用本机规则。" : "当前未连接；规则修改会保存本机，连接时自动热同步到服务端。");
         $("ruleListCount").textContent = domains.length + " 条";
-        var rulesKey = domains.join("|") + (busy ? "|busy" : "") + (running ? "|on" : "|off");
+        var rulesKey = domains.join("|") + (ruleLocked ? "|busy" : "") + (running ? "|on" : "|off");
         if (rulesKey !== lastRulesKey) {
             lastRulesKey = rulesKey;
             var html = "";
             for (var i = 0; i < domains.length; i++) {
                 html += '<div class="rule-row"><div class="rule-icon">' + icon("globe") + '</div>'
                     + '<div class="rule-domain">' + esc(domains[i]) + '</div>'
-                    + '<button class="rule-remove" data-remove="' + esc(domains[i]) + '"' + (busy ? " disabled" : "") + ' aria-label="移除">'
+                    + '<button class="rule-remove" data-remove="' + esc(domains[i]) + '"' + (ruleLocked ? " disabled" : "") + ' aria-label="移除">'
                     + icon("close") + '</button></div>';
             }
             $("rulesList").innerHTML = html || '<p class="hint">暂无规则。</p>';
@@ -293,6 +308,10 @@
         } else {
             lastErrorShown = "";
         }
+        if (state.lastNotice && state.noticeSeq && state.noticeSeq !== lastNoticeSeq) {
+            lastNoticeSeq = state.noticeSeq;
+            toast(state.lastNotice);
+        }
     }
 
     function refreshState() {
@@ -316,6 +335,8 @@
         $("testBtn").addEventListener("click", handleTest);
         $("settingsTestBtn").addEventListener("click", handleTest);
         $("importBtn").addEventListener("click", handleImport);
+        $("importRulesBtn").addEventListener("click", handleImportRules);
+        $("exportRulesBtn").addEventListener("click", handleExportRules);
         $("addDomainBtn").addEventListener("click", handleAddDomain);
         $("applyPortsBtn").addEventListener("click", handleApplyPorts);
         $("domainInput").addEventListener("keydown", function (e) { if (e.key === "Enter" || e.keyCode === 13) { e.preventDefault(); handleAddDomain(); } });

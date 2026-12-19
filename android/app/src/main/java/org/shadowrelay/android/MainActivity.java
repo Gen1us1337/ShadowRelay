@@ -18,6 +18,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import org.json.JSONObject;
 
@@ -25,6 +26,8 @@ public class MainActivity extends Activity {
     private static final int REQ_VPN = 1001;
     private static final int REQ_FILE = 1002;
     private static final int REQ_NOTIFICATION = 1003;
+    private static final int REQ_RULES_IMPORT = 1004;
+    private static final int REQ_RULES_EXPORT = 1005;
     private WebView web;
     private RelayApp app;
 
@@ -113,6 +116,45 @@ public class MainActivity extends Activity {
         startActivityForResult(intent, REQ_FILE);
     }
 
+    private void pickRulesImport() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        startActivityForResult(intent, REQ_RULES_IMPORT);
+    }
+
+    private void exportRules() {
+        if (!app.isConfigured()) {
+            app.log("请先导入 client-bootstrap.json 后再导出规则");
+            toast("请先导入连接配置，再导出当前分流规则");
+            return;
+        }
+        if (app.isBusy()) {
+            toast(app.isBusy() ? "正在处理其他操作，请稍候" : "请稍候");
+            return;
+        }
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/json");
+        intent.putExtra(Intent.EXTRA_TITLE, "shadowrelay-rules.json");
+        startActivityForResult(intent, REQ_RULES_EXPORT);
+    }
+
+    private void writeRulesExport(Uri uri) throws Exception {
+        String json = app.exportRulesJson();
+        try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+            if (out == null) {
+                throw new IllegalStateException("无法写入所选文件");
+            }
+            out.write(json.getBytes(StandardCharsets.UTF_8));
+            out.write('\n');
+            out.flush();
+        }
+        app.log("已导出分流规则 JSON：" + app.config().domains.size() + " 个域名，端口 "
+                + RelayConfig.normalizePorts(app.config().ports));
+        toast("已导出当前规则：" + app.config().domains.size() + " 个域名");
+    }
+
     private String readUri(Uri uri) throws Exception {
         try (InputStream in = getContentResolver().openInputStream(uri)) {
             if (in == null) {
@@ -155,6 +197,32 @@ public class MainActivity extends Activity {
                 String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
                 app.log("导入失败：" + msg);
                 toast("导入失败：" + msg);
+            }
+            return;
+        }
+        if (requestCode == REQ_RULES_IMPORT && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            try {
+                String text = readUri(data.getData());
+                if (app.isBusy()) {
+                    toast("正在处理其他操作，请稍候再导入规则");
+                } else {
+                    app.importRulesAsync(text);
+                    toast("正在导入规则…" + (app.isVpnRunning() ? "将先热同步到服务器" : "将保存到本机"));
+                }
+            } catch (Exception e) {
+                String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                app.log("规则文件读取失败：" + msg);
+                toast("规则文件读取失败：" + msg);
+            }
+            return;
+        }
+        if (requestCode == REQ_RULES_EXPORT && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            try {
+                writeRulesExport(data.getData());
+            } catch (Exception e) {
+                String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                app.log("规则文件导出失败：" + msg);
+                toast("导出失败：" + msg);
             }
         }
     }
@@ -207,6 +275,16 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void pickBootstrap() {
             runOnUiThread(MainActivity.this::pickBootstrap);
+        }
+
+        @JavascriptInterface
+        public void pickRules() {
+            runOnUiThread(MainActivity.this::pickRulesImport);
+        }
+
+        @JavascriptInterface
+        public void exportRules() {
+            runOnUiThread(MainActivity.this::exportRules);
         }
 
         @JavascriptInterface
