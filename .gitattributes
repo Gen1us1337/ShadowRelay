@@ -1,0 +1,7 @@
+# 启动脚本必须在 Linux 上保持 LF；避免 Windows 的 core.autocrlf 把 shebang 变成 #!/bin/sh CRLF。
+packaging/linux/shadowrelay-client text eol=lf
+packaging/linux/shadowrelay-server text eol=lf
+packaging/linux/*.sh text eol=lf
+scripts/*.py text eol=lf
+scripts/*.sh text eol=lf
+android/gradlew text eol=lf
