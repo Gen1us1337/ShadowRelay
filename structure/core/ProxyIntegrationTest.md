@@ -9,7 +9,7 @@
 在真实回环 TCP 上跑通以下链路，验证 `LocalProxyServer` 与 `TunnelClient`/`RelayServer`/`TlsSupport` 的协作：
 
 1. TLS 1.3 + 证书指纹固定 + 令牌认证；
-2. 智能模式：规则命中 → `OPEN` 隧道（`FrameRelay` 分帧中继，支持大负载与半关闭）；未命中 → 本机直连；
+2. 智能模式：规则命中 → `OPEN` 隧道（`FrameRelay` 分帧中继，支持大负载与半关闭）；未命中 → 本机直连（直连白名单 `DirectBypassDomains` 由 `DirectBypassDomainsTest`/`DirectBypassRoutingTest` 覆盖，本类未用白名单域名）；
 3. 服务端白名单/端口校验不可被客户端绕过；
 4. 明文 HTTP 代理请求的 header 清洗与转发；
 5. 并发连接互不串数据，`RelayStats` 成功计数正确；
@@ -100,12 +100,13 @@ mvn -B -ntp -f pom.xml -pl :shadowrelay-core -am test -Dtest=ProxyIntegrationTes
 mvn -B -ntp -f pom.xml test
 ```
 
-本次实测（汇总于 `structure/README.md`）：`ProxyIntegrationTest` 6 个用例全部通过，无 skipped；`shadowrelay-core` 模块合计 14 个测试（`CoreBasicsTest` 7 + `ProxyIntegrationTest` 6 + `RuleSyncIntegrationTest` 1）全部通过。
+本次实测（汇总于 `structure/README.md`）：`ProxyIntegrationTest` 6 个用例全部通过，无 skipped；`shadowrelay-core` 模块合计 18 个测试（`CoreBasicsTest` 7 + `ProxyIntegrationTest` 6 + `RuleSyncIntegrationTest` 1 + `DirectBypassDomainsTest` 3 + `DirectBypassRoutingTest` 1）全部通过（最新报告 2026-12-27 11:00–11:01）。
 
 ## 五、注意点与覆盖边界
 
 - **只覆盖智能模式与直连**：本类没有构造 `LocalProxyServer(..., Mode.GLOBAL)` 或直接调用 `openGlobal`/`openGlobalIpv4` 的用例；全局模式 `OPEN_GLOBAL` 的白名单绕过与私网拒绝由 `structure/server/ControlApiIntegrationTest.md` 在服务端侧覆盖；受控 Wintun 真机联调（见总览）验证了全局模式 `tunneled 2/direct 0`。
-- **`CONNECT localhost` 是直连**：`localhost` 不是 IPv4 字面量也不在规则里，所以 `shouldTunnel=false`；`DirectDnsResolver` 对其短路返回 `127.0.0.1`。若以后把 `localhost` 加入规则，该用例会走隧道（注意调整）。
+- **智能模式直连白名单不直接覆盖**：`DirectBypassDomains` 命中域名优先于服务器规则、仅智能模式生效等行为由 `structure/core/DirectBypassRoutingTest.md`（反射调用 `shouldTunnel`）验证；白名单发现/后缀匹配由 `structure/core/DirectBypassDomainsTest.md` 验证。本类没有用白名单域名做端到端连接；`CONNECT localhost` 用例的 `localhost` 不在白名单内，仍走“未命中直连”。
+- **`CONNECT localhost` 是直连**：`localhost` 不是 IPv4 字面量也不在规则里，所以 `shouldTunnel=false`；`DirectDnsResolver` 对其短路返回 `127.0.0.1`。若以后把 `localhost` 加入规则，该用例会走隧道（注意调整）。新增直连白名单不改变该用例（`localhost` 不会进入白名单：`addDomain` 拒绝 localhost）。
 - **测试用帧长 4096**：确保 80 KB 负载必须跨多个 `DATA` 帧；修改 `FrameIO`/`FrameRelay` 分帧逻辑时本类是最直接的保护。
 - **无外网依赖**：注入的 `UpstreamConnector` 与本地 `EchoServer`/`MiniHttpTarget` 让测试离线可跑；不要把它们替换成真实网络调用。
 - **端口动态**：`listen.port=0` 与 `freePort()` 避免固定端口冲突；若 CI 并发跑多个模块测试，本类只占临时回环端口。

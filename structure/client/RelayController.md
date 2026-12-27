@@ -179,6 +179,8 @@ private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm
 
 > 顺序是**先重启数据面、再更新代理模式**：`restart` 会生成新配置/新网卡并按新模式的 UDP 策略启动；数据面启动成功后代理再切到新模式的 `shouldTunnel`。重启窗口约 1–3 秒（见 `README-Windows.txt`）。
 
+> 直连白名单（`DirectBypassDomains`，2026-12-27）由 `LocalProxyServer` 内部维护：智能模式下白名单域名优先于服务器规则直连，全局模式下白名单不生效；`setMode` 只调用 `LocalProxyServer.updateMode` 切换语义，不重建/不清空白名单（切到全局时自然不生效，切回智能立即恢复）。该白名单不进入 `RelayController` 的状态、事件或界面（`RelayUiSource` 无白名单 getter/动作），活动文案仍为“资源规则命中走服务器，其余直连”；详见 `structure/core/DirectBypassDomains.md`。
+
 ## 七、服务器权威规则与配置
 
 ### `applyServerState(serverDefaultMode, helloRulesVersion, helloConfigVersion, cfg, snapshot, notifyActivity)`

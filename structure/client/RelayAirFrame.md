@@ -246,6 +246,7 @@
 12. **服务器配置页只读**：没有在界面修改网络配置/默认模式/端口的入口（提示“修改配置请在服务器控制台操作”）；规则例外可增删。
 13. **`ConfigPage` 的自动加载只触发一次**：`requested` 防止在 `serverConfig==null` 时反复自动刷；之后可点“从服务器刷新”。若首次失败，页面保留错误并提供手动重试。
 14. **`RulesPage.refreshLive` 自动刷新节流 3 秒**：服务器 `rulesVersion` 变化会触发 `refreshRules()`（重建页面）；本端 add/remove 成功后已立即重建，不等节流。
+15. **智能模式直连白名单不在 UI 中展示/控制（2026-12-27）**：`DirectBypassDomains`（内置 DSH/模型 API 域名 + 只读 DSH `/v1` 配置发现 + 属性/环境变量追加）由 `LocalProxyServer` 在智能模式内优先于服务器规则应用；`RelayUiSource`/`RelayController` 不暴露白名单状态，界面没有开关/列表；白名单命中的连接走直连并计入 `directConnections`（FlowDiagram 智能模式“未命中规则”lane 使用该计数，因此包含白名单直连与 IPv4 直连）。详见 `structure/core/DirectBypassDomains.md`。
 15. **不支持缩放/高对比度多主题**：只有浅色/暗色两套调色板（`RelayAirTheme`），旧四主题/自定义主题不适用于原生 UI。
 16. **没有旧 WebUI 的 mock/?token 等入口**：应用不启动 HTTP 服务，不监听本地端口，也没有浏览器访问方式；调试/预览用 `RelayAirPreviewTest`（测试内 Mock）。
 17. **`RelayAirTheme` 静态字体列表在类加载时读取**：需要非 headless 图形环境（与 `JFrame` 要求一致）。

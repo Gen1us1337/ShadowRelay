@@ -10,7 +10,7 @@
 
 - 应用（含 Java 进程）向系统发出的 A 查询会得到 `198.18.x.x` 假地址；
 - sing-box 把连接还原成域名，规则匹配和下发给本地 HTTP 代理的 `CONNECT host:port` 才能保持域名；
-- Java 的 `LocalProxyServer` 负责两种"本机直连"：智能模式未命中规则的域名、全局模式的私网/本机目标；它必须得到**真实 IPv4** 才能连上，而 `InetAddress.getByName` 会走系统 DNS 拿到 FakeIP（即使 Java 进程本身已通过 `process_name` 直连出 TUN，解析器仍可能返回假地址）。
+- Java 的 `LocalProxyServer` 负责本机直连：智能模式未命中规则的域名、智能模式直连白名单（`DirectBypassDomains`，2026-12-27）命中的域名、全局模式的私网/本机目标；它必须得到**真实 IPv4** 才能连上，而 `InetAddress.getByName` 会走系统 DNS 拿到 FakeIP（即使 Java 进程本身已通过 `process_name` 直连出 TUN，解析器仍可能返回假地址）。
 
 `DirectDnsResolver` 直接向公共 DNS 服务器发 UDP A 查询并解析响应，完全绕过系统解析器：
 
@@ -22,7 +22,7 @@ public static InetAddress resolve(String host, int timeoutMs) throws IOException
 
 | 调用方 | 位置 | 说明 |
 | --- | --- | --- |
-| `LocalProxyServer.connectDirect` | `shadowrelay-core/.../proxy/LocalProxyServer.java` | 直连域名目标的解析；失败时回退 `InetAddress.getByName`，但检测到 FakeIP（`isFakeIpv4`）则抛原 DNS 错误 |
+| `LocalProxyServer.connectDirect` | `shadowrelay-core/.../proxy/LocalProxyServer.java` | 直连域名目标的解析（含智能模式直连白名单 `DirectBypassDomains` 命中的域名与普通未命中直连/明文 HTTP 直连）；失败时回退 `InetAddress.getByName`，但检测到 FakeIP（`isFakeIpv4`）则抛原 DNS 错误 |
 | `TlsSupport.dial` | `shadowrelay-core/.../tls/TlsSupport.java` | 服务器地址为域名时先走本解析器，避免把服务器域名解析成 `198.18.x`；失败回退 `InetAddress.getByName` |
 | `PublicUpstreamConnector.connect` | `shadowrelay-core/.../net/PublicUpstreamConnector.java` | 仅在 `-Dshadowrelay.dns.mode=public` 时使用（服务端/同机调试） |
 | 测试/排障 | `-Dshadowrelay.direct.dns=...` 可覆盖服务器列表 | |

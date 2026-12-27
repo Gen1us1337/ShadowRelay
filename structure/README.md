@@ -12,7 +12,7 @@
   - **UI 与控制器解耦**：`RelayAirFrame` 只依赖 `RelayUiSource` 接口（读取状态 + 触发动作）；生产实现是 `RelayController`（`implements AutoCloseable, RelayUiSource`，新增 `serverPin()`）；测试实现是 `RelayAirPreviewTest.MockSource`（离屏渲染截图，不启动 Wintun/不连网）。
   - **系统 VPN**：Wintun 虚拟网卡由随包分发的 **sing-box 1.14.11** 子进程（`app/engine/sing-box.exe` + `wintun.dll`）提供数据面；Java 侧自研控制面（`WindowsTunEngine` 生成配置并管理子进程）。
   - **服务器权威规则/配置**：规则与配置只保存在服务器 `server.json`；客户端用控制 API（`rules.list/add/remove`、`config.get`、`channels.list`、`ping/hello`）读写，服务器保存后热更新并广播 `rules.changed`；`RULE_SYNC` 旧路径保留兼容。
-  - **模式**：智能模式——命中服务器规则走服务器，其余（以及 IPv4 目标）本机直连；全局模式——除本机/私网目标外所有 TCP 经服务器（`OPEN_GLOBAL`）；切换模式会重启 Wintun 数据面（约 1–3 秒）。
+  - **模式**：智能模式——**先应用本机直连白名单**（`DirectBypassDomains`：内置 DSH/模型 API 域名 + 只读 DSH `/v1` 配置发现 + 可选系统属性/环境变量追加），命中的域名（含子域、任意端口）优先本机直连；其余按服务器规则——命中走服务器，未命中与 IPv4 目标本机直连。全局模式——除本机/私网目标外所有 TCP 经服务器（`OPEN_GLOBAL`），**不应用直连白名单**；切换模式会重启 Wintun 数据面（约 1–3 秒）。白名单只影响本机路由，不进入服务器规则/协议/UI，详见 `structure/core/DirectBypassDomains.md`。
   - **延迟与速率**：延迟来自持续控制连接的 `ControlClient.ping()`（`RelayController` 每约 2 秒刷新，`latencyMs`）；速率来自本地代理 `RelayStats` 的每秒差分（`speedUpBps`/`speedDownBps`，B/s；`RelayAirTheme.fmtRate`：`<1 MB/s` 显示 `KB/s`、`≥1 MB/s` 显示 `MB/s`，断开 `—`）。原生界面每秒 `RelayAirFrame.tick()` 直接读 `RelayUiSource`（无 HTTP 轮询）。
   - **不再写系统代理/PAC**：启动时只通过 `WindowsSystemProxy.restoreIfOwned()` 清理旧版 `proxy-state.properties` 残留；不安装 CA、不做 HTTPS MITM。
   - **首次启用**：原生连接页/引导区支持“导入 bootstrap…”（`JFileChooser` 选 `client-bootstrap.json`）或“手动填写连接信息…”（`JDialog` 表单：服务器地址/端口/证书 SHA-256 指纹/令牌）；管理员权限或引擎缺失时界面提示“查看处理办法/管理员引导”，不自动提权。
@@ -26,7 +26,7 @@
 | 模块/目录 | 职责 | 关键源码与文档 |
 | --- | --- | --- |
 | `shadowrelay-protocol` | 应用层协议 v1：帧格式、帧类型/上限常量、控制负载（`ControlPayloads`、`RelayStatus`） | `Protocol.java`、`FrameIO.java` → `protocol/*.md` |
-| `shadowrelay-core` | 服务端核心（`RelayServer`、`ServerConfig`）、控制 API（`ApiMessages`、`ControlClient`、`ControlApiException`）、客户端核心（`ClientConfig`、`LocalProxyServer`、`TunnelClient`、`TlsSupport`、`DirectDnsResolver`、`PublicUpstreamConnector`）、配置/令牌/日志/统计 | `core/*.md` |
+| `shadowrelay-core` | 服务端核心（`RelayServer`、`ServerConfig`）、控制 API（`ApiMessages`、`ControlClient`、`ControlApiException`）、客户端核心（`ClientConfig`、`LocalProxyServer`、`DirectBypassDomains`（智能模式直连白名单）、`TunnelClient`、`TlsSupport`、`DirectDnsResolver`、`PublicUpstreamConnector`）、配置/令牌/日志/统计 | `core/*.md` |
 | `shadowrelay-platform-windows` | Windows 数据面 `WindowsTunEngine`（sing-box 子进程控制）；旧系统代理 `WindowsSystemProxy`、旧透明模式 `WindowsTransparentProxy`/`WinDivertNative` | `platform-windows/WindowsTunEngine.md`；旧平台类见 `client/LegacyClient.md` |
 | `shadowrelay-platform-linux` | Linux 系统代理（`LinuxSystemProxy`，旧客户端路径，不进入新 Linux 包） | 见 `client/LegacyClient.md`、`server/LinuxPackaging.md` |
 | `shadowrelay-platform-api` | 系统代理/透明重定向接口 | 既有基线（未单列文档） |
@@ -61,6 +61,7 @@
 │  │     ◀── TYPE_API_EVENT rules.changed（热更新事件）                           │
 │  │                                                                           │
 │  ├─ LocalProxyServer（127.0.0.1:17890，冲突时随机回退端口）                     │
+│  │     ├─ 智能直连白名单（DirectBypassDomains）命中 ─▶ connectDirect（优先于服务器规则；仅智能模式）│
 │  │     ├─ 智能命中 / 全局公网 ─▶ TunnelClient ─ OPEN / OPEN_GLOBAL + DATA/FIN/RST ─▶ RelayServer ─▶ 目标 │
 │  │     └─ 智能未命中 / 全局私网 ─▶ connectDirect（DirectDnsResolver 解析真实 IPv4）─▶ 目标              │
 │  │                                                                           │
@@ -77,7 +78,7 @@
 
 1. **控制面（进程内直连）**：`RelayAirFrame` 在 EDT 调用 `RelayUiSource` 的 getter 渲染页面；用户动作通过 `SwingWorker`（`runAsync`）在后台线程调用 `RelayController` 的方法（`connect/disconnect/setMode/addRule/removeRule/refreshRules/refreshConfig/channels/setTheme/importBootstrap/updateConnection/elevateMessage/close`）。`RelayController` 再通过 `ControlClient`（TLS 1.3）与 `RelayServer` 交互。**没有 `RelayWebServer`、没有 `/api/*`、没有随机 token、没有 Edge/WebView**。
 2. **数据面（隧道）**：应用 → Wintun（sing-box）→ HTTP 出站 `127.0.0.1:<proxyPort>` → `LocalProxyServer` 判定走隧道 → `TunnelClient` 每条连接新建 TLS 1.3 会话并发送 `OPEN` / `OPEN_GLOBAL` → `RelayServer` 认证、白名单（`OPEN`）或跳白名单（`OPEN_GLOBAL`）、目标校验/公网 DNS、连接上游 → `FrameRelay` 双向帧中继。
-3. **数据面（直连）**：`LocalProxyServer` 判定直连 → `DirectDnsResolver` 解析真实 IPv4（或直接 IPv4 字面量）→ 本机 `Socket.connect` → 明文双向 `pump`，不进服务器。
+3. **数据面（直连）**：`LocalProxyServer` 判定直连（智能模式下先查直连白名单 `DirectBypassDomains`，命中即直连、优先于服务器规则；全局模式不应用该白名单）→ `DirectDnsResolver` 解析真实 IPv4（或直接 IPv4 字面量）→ 本机 `Socket.connect` → 明文双向 `pump`，不进服务器。
 4. **DNS**：应用 DNS 被 Wintun 的 FakeIP（`198.18.0.0/15`）接管，sing-box 把 TCP 还原成域名交给本地代理（`CONNECT 域名:端口`），所以代理能按域名规则分流；Java 进程在 `hijack-dns` 之前被 `process_name` 直连，且 `DirectDnsResolver`/`TlsSupport` 绕开系统解析器拿真实 IPv4，避免直连假地址。
 5. **事件回流**：`RelayServer` 保存规则成功后向所有已认证控制会话广播 `rules.changed` → `ControlClient` 读线程 → `RelayController.onControlEvent` → `applyRules` → `LocalProxyServer.updateRules`（不重启 Wintun，已有连接不中断，新连接生效）。
 6. **UI 刷新**：`RelayAirFrame.tick()` 每秒检查 `source.theme()`/`source.state()`：主题变化 → 整帧重建；状态变化 → 重建内容页；否则只更新顶栏指标并调用当前页 `refreshLive()`（连接页指标/延迟曲线；规则页 `rulesVersion` 变化后刷新；活动页按签名重建列表）。页面切换、动作成功后也重建（见第 5 节）。
@@ -97,7 +98,10 @@
 - [core/ControlClient.md](core/ControlClient.md) — 控制 API 长连接客户端：请求 id 匹配、事件分发、业务辅助、超时/关闭
 - [core/ControlApiException.md](core/ControlApiException.md) — 控制 API 业务错误异常（`code` + `message`）
 - [core/ClientConfig.md](core/ClientConfig.md) — `client.json` 模型：Wintun 默认模式、校验放宽、只存连接信息与本地参数
-- [core/LocalProxyServer.md](core/LocalProxyServer.md) — 本地 HTTP 代理：智能/全局分流、直连 DNS、`updateRules`/`updateMode`、统计与连接计数
+- [core/LocalProxyServer.md](core/LocalProxyServer.md) — 本地 HTTP 代理：智能/全局分流、智能直连白名单优先、直连 DNS、`updateRules`/`updateMode`、统计与连接计数
+- [core/DirectBypassDomains.md](core/DirectBypassDomains.md) — 智能模式直连白名单：内置 DSH/模型 API 域名、只读 DSH 配置 `/v1` 发现、`-Dshadowrelay.direct.whitelist`/环境变量追加、30 秒 TTL、后缀匹配与 IP 拒绝
+- [core/DirectBypassDomainsTest.md](core/DirectBypassDomainsTest.md) — 白名单单元测试（3 个用例）：内置域名/子域/IP 拒绝、DSH 配置发现、系统属性追加
+- [core/DirectBypassRoutingTest.md](core/DirectBypassRoutingTest.md) — 路由单元测试（1 个用例）：反射验证 `shouldTunnel` 的智能模式白名单优先与全局模式不生效
 - [core/TunnelClient.md](core/TunnelClient.md) — 数据隧道客户端：`open/openIpv4/openGlobal/openGlobalIpv4`、`TunnelSession`、旧 `probe`/`syncRules`
 - [core/PublicUpstreamConnector.md](core/PublicUpstreamConnector.md) — 服务端公网出口：DNS 超时、全部地址公网校验、多地址共享连接预算
 - [core/DirectDnsResolver.md](core/DirectDnsResolver.md) — 直连独立 UDP A 记录解析器：缓存、DNS 报文解析、绕过 FakeIP
@@ -183,7 +187,7 @@
 2. 若 `CONNECTED` 且 engine/proxy 非空：**先** `engine.restart(WindowsTunEngine.Mode.parse(next))`（sing-box 以新模式的 UDP 策略重启、新网卡名），**再** `localProxy.updateMode(LocalProxyServer.Mode.parse(next))`；失败时尝试 `restart(previous)` + `updateMode(previous)` 回滚并抛出。
 3. `selectedMode=next`（不持久化；重启应用后回到服务器 `defaultMode`；`applyConnection` 也会重置为 null），记录活动/日志；`RelayAirFrame` 成功回调 `toast("已切换到智能模式/全局模式")` 并重建顶栏/内容；失败 `showError("切换模式失败", message)`。
 4. 未连接时只改 `selectedMode`，下一次 `connect()` 按新模式启动代理与引擎。
-5. 语义差异：`smart` 仅规则命中域名走 `OPEN`，未命中域名与 IPv4 直连；`global` 域名全部 `OPEN_GLOBAL`、公网 IPv4 也 `OPEN_GLOBAL(IPV4)`、私网/回环 IPv4 直连；数据面 UDP 策略见 `WindowsTunEngine.md`。模式切换期间重启数据面约 1–3 秒。
+5. 语义差异：`smart` 先查直连白名单 `DirectBypassDomains`（命中域名优先直连，**优先于服务器规则**）；未命中则规则命中域名走 `OPEN`，未命中域名与 IPv4 直连。`global` 域名全部 `OPEN_GLOBAL`（**不应用直连白名单**）、公网 IPv4 也 `OPEN_GLOBAL(IPV4)`、私网/回环 IPv4 直连；数据面 UDP 策略见 `WindowsTunEngine.md`。模式切换期间重启数据面约 1–3 秒；白名单不随模式切换重建（切到全局时自然不生效，切回智能立即恢复）。
 
 ### 5.4 规则增删热更新（服务器权威）
 
@@ -195,6 +199,7 @@
 6. 规则页 `refreshLive()` 发现 `source.rulesVersion() != shownVersion` 时自动 `refreshRules()`（节流 3 秒）；顶部刷新按钮可手动刷新；失败手动提示“刷新失败：…”，自动刷新失败静默。
 7. 旧客户端 `TunnelClient.syncRules` / Android `RelayClient.syncRules` → `TYPE_RULE_SYNC`：服务端比较后整表替换、递增版本、写盘、广播 `rules.changed(source="RULE_SYNC")`（相同规则幂等）；`server.json` 的规则在重启后仍生效（`ControlApiIntegrationTest` 覆盖）。**Android 的 `RULE_SYNC` 会覆盖服务器规则**（见 `android/README.md`）。
 8. 服务端离线编辑（`ServerSetup`/`ServerConsole`）与在线 API 写同一 `server.json` 与同一套版本号，但离线编辑**不热更新运行中的服务端内存**，需重启。
+9. **直连白名单不受服务器规则影响（2026-12-27）**：`LocalProxyServer.updateRules` 只替换服务器规则快照；智能模式直连白名单 `DirectBypassDomains` 由本机维护（内置 + DSH 配置 + 属性/环境变量，30 秒 TTL 重扫 DSH 文件），判断在 `shouldTunnel` 中**先于**服务器规则。因此智能模式下即使把白名单域名（如 `api.deepseek.com`）加入服务器规则，仍本机直连；全局模式下白名单不生效（公网域名仍 `OPEN_GLOBAL`）。详见 `structure/core/DirectBypassDomains.md`。
 
 ### 5.5 延迟与速率采样（指标链路）
 
@@ -279,13 +284,14 @@
 - `client.json` 只存连接地址、端口、证书指纹、令牌文件路径、本地传输参数；令牌在独立文件 `secrets/client.token`；主题在独立文件 `relay-ui.json`。客户端也没有服务器配置（默认模式、限额、超时等）的本地副本：节点配置页优先来自 `serverConfig`（`config.get`），仅在控制连接未建立时以本地 `ClientConfig` 兜底或显示“等待读取/读取失败”。
 - 旧 `--menu`/非 Windows 路径仍可能使用 `rules.json`（旧 `ClientApp`/`RulesStore`）；这属于旧兼容路径，**新 Windows GUI 入口不使用**（见 `structure/client/LegacyClient.md`）。
 - `client-bootstrap.json` 中的规则字段仅用于旧路径/兼容；新客户端 `importBootstrap`/`applyConnection` 只取连接四字段，不把 bootstrap 规则写入本机规则文件（服务器上已有规则）。
+- **智能模式直连白名单（`DirectBypassDomains`，不落盘、不来自服务器）**：来源为（1）内置 DSH/模型 API 域名；（2）只读扫描 `~/.dsh/.credentials.yaml` 与 `~/.dsh/profiles/*/cordis*.yml|yaml` 中路径含 `/v1` 的 URL 主机（`-Dshadowrelay.dsh.home` 可覆盖 DSH 目录）；（3）构造时读取的显式追加项（`-Dshadowrelay.direct.whitelist`、`SHADOWRELAY_DIRECT_WHITELIST`，逗号/分号/空白分隔，域名或 URL 均可，不要求 `/v1`）与名称含 `BASE_URL`/`BASEURL`/`API_BASE`/`API_URL` 或以 `_ENDPOINT` 结尾的环境变量中路径含 `/v1` 的 URL 主机。不写入 `client.json`/`server.json`/UI/PAC/`sing-box` 配置；DSH 配置只读、不解析 YAML 结构、不记录密钥；DSH 文件变更最多 30 秒后（下次 `matches()`/`domains()` 调用）生效，系统属性/环境变量只在构造 `LocalProxyServer`（连接）时读一次。
 - **Android 例外**：Android 仍以本机 `rules.json` 为规则来源，并通过 `RULE_SYNC` 整表覆盖服务器白名单（`structure/android/README.md`）；它不属于新的“服务器唯一真源”模型。
 
 ## 8. Wintun 数据面真相与运行边界
 
 - **数据面 = sing-box 1.14.11 子进程 + wintun.dll 0.14.1（+ libcronet.dll）**；控制面（连接生命周期、TLS 隧道、服务器权威规则/配置、智能/全局分流、本地代理、原生 UI（Swing/Java2D）、引擎封装与打包）为 Java 自研。**不是自写 TCP/IP 协议栈**。
 - `WindowsTunEngine.buildConfigJson` 生成的数据面配置包含：FakeIP DNS `198.18.0.0/15`（A→fakeip，AAAA→reject，`strategy=ipv4_only`）、TUN `tun-in`（`ShadowRelayVpn<后缀>`、`172.19.0.1/30`、`mtu=9000`、`stack=mixed`、`auto_route/strict_route=true`、`dns_mode=hijack`）、HTTP 出站 `proxy → 127.0.0.1:<proxyPort>`、直连出站 `direct`；路由规则顺序：`sniff` → Java 进程（`java.exe`/`javaw.exe`/`ShadowRelay.exe`）直连（在 `hijack-dns` 之前）→ `hijack-dns` → 可选额外旁路进程（在 `hijack-dns` 之后）→ UDP 规则（智能：拒绝 UDP 443 后其它 UDP 直连；全局：拒绝全部 UDP）→ 最终 `proxy`。
-- **规则不写入 sing-box 配置**：规则由 `LocalProxyServer` 执行，因此规则热更新不重启数据面；只有智能/全局切换（UDP 策略不同）重启数据面（`restart`）。
+- **规则不写入 sing-box 配置**：服务器规则与智能模式直连白名单（`DirectBypassDomains`）都由 `LocalProxyServer` 在本地判断，不写入数据面配置；因此服务器规则热更新/白名单变化都不重启数据面；只有智能/全局切换（UDP 策略不同）重启数据面（`restart`）。
 - **测试/排障属性**（正常发行不设置）：`shadowrelay.engine.noRoute=true`（不建路由/不劫持 DNS，仅建网卡）；`shadowrelay.engine.bypassProcesses=a.exe,b.exe`（在 `hijack-dns` 后追加直连旁路进程）；`shadowrelay.engine.dir`/`SHADOWRELAY_ENGINE_DIR`（覆盖引擎目录）；`shadowrelay.direct.dns`（覆盖直连 DNS 服务器）；`shadowrelay.dns.mode=public`（服务端出口改用 `DirectDnsResolver`）；`shadowrelay.noUi=true`（不打开原生窗口，仅保持控制面存活；需外部终止进程）。
 - **engine 二进制不入 Git**（`.gitignore` 忽略 `packaging/windows/engine/*.exe`、`*.dll`），由 `scripts/fetch-windows-engine.py` 下载校验或由发行包携带；`packaging/windows/engine/README.md` 与 `THIRD-PARTY-NOTICES.txt` 保留许可证与合规声明（见 `structure/engine/ENGINE.md`）。
 - **管理员权限**：Wintun 驱动与路由接管必须管理员；`ShadowRelay.cmd` 以 UAC 启动 `ShadowRelay.exe`；`WindowsTunEngine.isAdministrator()` 用 `shell32.IsUserAnAdmin`（`java.lang.foreign`，运行命令带 `--enable-native-access=ALL-UNNAMED`）。
@@ -297,11 +303,12 @@
 ### 网络策略边界
 - **服务器隧道只承载 TCP**：UDP 不走服务器。智能模式拒绝 UDP 443（QUIC）强制回落 TCP，其它 UDP 直连；全局模式除 DNS 外拒绝全部 UDP（防 UDP 泄漏），QUIC 同样回落 TCP。不支持 UDP 游戏/VoIP 等 UDP 应用；HTTP/3 站点回落 HTTP/2/1.1。
 - **IPv6 不启用**：TUN 只有 IPv4（`172.19.0.1/30`），AAAA 查询被拒，`strategy: ipv4_only`；`LocalProxyServer` 拒绝 IPv6 字面量 `CONNECT`；服务端只支持域名或 IPv4 目标（`OPEN/OPEN_GLOBAL` 对 IPv6 返回 `BAD_REQUEST`）。
-- **单节点**：只有一台服务器（`client.json.server`），**没有出口轮换、节点订阅、节点延迟查询、多节点选择、分应用路由**（除数据面 Java/旁路进程直连规则外）；延迟只是到当前服务器的控制连接往返，不是目标延迟。
+- **单节点**：只有一台服务器（`client.json.server`），**没有出口轮换、节点订阅、节点延迟查询、多节点选择、分应用路由**（除数据面 Java/旁路进程直连规则与智能模式直连白名单 `DirectBypassDomains` 外）；延迟只是到当前服务器的控制连接往返，不是目标延迟。
 - **无远程管理/多用户**：原生 UI 只在本机窗口；每台客户端一个令牌（`auth.clients` 可配多个凭据），无多租户/计费/配额系统；无托盘/后台保活/最小化到通知区。
 - **数据面崩溃不自动恢复**：`WindowsTunEngine` 不监控 `sing-box` 存活并自动重启；子进程异常退出后需断开/重连；模式切换会短暂断网（约 1–3 秒）。
 - **系统代理/PAC 不再使用**：新入口不写系统代理/PAC、不装 CA、不做 HTTPS MITM；`LocalProxyServer` 仅保留旧 `/proxy.pac` 端点供旧路径/测试，原生界面不使用。
 - **服务器端旧版兼容**：`RULE_SYNC` 仍被接受；旧 `--menu` 客户端/Android 仍可整表同步规则；离线编辑 `server.json` 不会热加载到运行中的服务端，需重启。
+- **智能模式直连白名单（`DirectBypassDomains`，2026-12-27）**：仅智能模式生效且**优先于服务器规则**（命中域名即使被规则包含也直连）；全局模式完全不应用（公网仍 `OPEN_GLOBAL`、私网 IPv4 仍直连）。**域名粒度**：HTTPS 只暴露 `CONNECT host:port`，无法按 URL 路径判断，命中后该域名/所有子域/任意端口均直连（不限于 `/v1` 或 443）；不匹配 IP 字面量（`matches` 对 IP/空值返回 false，`localhost`/IP 不会加入白名单）。来源：内置域名（`deepseek.com` 覆盖 api./harness./platform. 等子域、OpenAI/Anthropic/Gemini、多个 DSH provider 与国内模型 API）、只读 DSH 配置发现（`~/.dsh/.credentials.yaml`、`~/.dsh/profiles/*/cordis*.yml|yaml` 中路径含 `/v1` 的 URL 主机；不解析 YAML 结构、不读取/记录密钥）、构造时读取的显式追加项（`-Dshadowrelay.direct.whitelist` / `SHADOWRELAY_DIRECT_WHITELIST`，接受域名或 URL，不要求 `/v1`）与 `*BASE_URL*`/`*BASEURL*`/`*API_BASE*`/`*API_URL*`/`*_ENDPOINT` 环境变量中路径带 `/v1` 的 URL 主机；`-Dshadowrelay.dsh.home` 可覆盖 DSH 目录。DSH 文件最多 30 秒后（下次 `matches()`/`domains()` 调用）生效；系统属性/环境变量只在构造 `LocalProxyServer`（连接）时读取一次，变更需重启/重连。不进入服务器规则/协议/UI/PAC/`sing-box` 配置；没有界面开关；测试仅覆盖匹配/发现/路由（`DirectBypassDomainsTest` 3 + `DirectBypassRoutingTest` 1），未做真实 DSH 环境/真机白名单连接联调（详见 `structure/core/DirectBypassDomains.md`）。
 
 ### 原生 UI 边界（如实）
 - **无 UI 自动化测试**：只有 `RelayAirPreviewTest` 的离屏渲染（1220×800 的 10 张截图、断言文件非空）；点击/表单/弹窗/键盘/焦点等交互无自动化断言，靠手工验收。`RelayController` 等业务逻辑有 `ProxyIntegrationTest`/`ControlApiIntegrationTest` 等，但不覆盖 Swing 事件。
@@ -414,16 +421,16 @@ gh release upload v0.3.0 dist/SHA256SUMS.txt --repo Gen1us1337/ShadowRelay --clo
 
 ### 10.7 本轮实测记录（2026-12-27）
 
-全量 `mvn test` **全部通过**（测试计数已与 `shadowrelay-*/target/surefire-reports` 核对；其余模块报告此前核对为 09:23–09:25；`RelayAirPreviewTest` 在紧凑化后于 09:45 重跑通过）：
+全量 `mvn test` **全部通过**（测试计数已与 `shadowrelay-*/target/surefire-reports` 核对；`shadowrelay-core` 最新报告为 2026-12-27 11:00–11:01，含新增直连白名单测试；platform-windows/client/server 报告沿用此前通过的结果，其中 `RelayAirPreviewTest` 在紧凑化后于 09:45 重跑通过）：
 
 | 模块 | 测试 | 结果 |
 | --- | --- | --- |
-| `shadowrelay-core` | 14（`CoreBasicsTest` 7、`ProxyIntegrationTest` 6、`RuleSyncIntegrationTest` 1） | 通过 |
+| `shadowrelay-core` | 18（`CoreBasicsTest` 7、`ProxyIntegrationTest` 6、`RuleSyncIntegrationTest` 1、`DirectBypassDomainsTest` 3、`DirectBypassRoutingTest` 1） | 通过 |
 | `shadowrelay-platform-windows` | 1（`WindowsSystemProxyTest`） | **skipped**（不失败） |
 | `shadowrelay-client` | 9（`ClientAppFlowTest` 1、`ClientAppRulesFileTest` 1、`RelayAirPreviewTest` 1、`RulesStoreTest` 5、`WinDivertTransparentIntegrationTest` 1） | 通过，其中 1 skipped |
 | `shadowrelay-server` | 16（`ApiMessagesTest` 6、`ControlApiIntegrationTest` 6、`ServerSetupTest` 4） | 通过 |
 
-合计 40 个测试：38 通过、2 skipped。`RelayAirPreviewTest`（原生 UI 离屏渲染）已通过并产出 `shadowrelay-client/target/relay-air-preview/` 下 10 张 **1220×800** PNG（connect-light/dark、connect-disconnected、connect-setup、connect-global-dark、rules-light、config-dark、channels-light、activity-dark、preferences-dark；2026-12-27 09:45 紧凑化后重跑通过，耗时 11.65 s）；该测试只验证渲染/文件非空，不验证交互。
+合计 44 个测试：42 通过、2 skipped。`RelayAirPreviewTest`（原生 UI 离屏渲染）已通过并产出 `shadowrelay-client/target/relay-air-preview/` 下 10 张 **1220×800** PNG（connect-light/dark、connect-disconnected、connect-setup、connect-global-dark、rules-light、config-dark、channels-light、activity-dark、preferences-dark；2026-12-27 09:45 紧凑化后重跑通过，耗时 11.65 s）；该测试只验证渲染/文件非空，不验证交互。新增直连白名单测试（`DirectBypassDomainsTest` 3 个、`DirectBypassRoutingTest` 1 个）于 2026-12-27 11:00–11:01 通过（耗时 0.293 s / 0.180 s），`shadowrelay-core` 合计 18 个测试全部通过；未做真实 DSH 环境/真机白名单连接联调（白名单行为由上述单测覆盖）。
 
 **受控 Wintun 真机联调（由 lead 执行，通过；原生 UI 改造前的一轮记录）**：
 
@@ -439,7 +446,7 @@ gh release upload v0.3.0 dist/SHA256SUMS.txt --repo Gen1us1337/ShadowRelay --clo
 
 ## 11. 维护约定
 
-1. **代码-文档同步**：每次新增/修改生产源码、脚本或打包文件，必须在 `structure/` 新增/更新对应文档（至少包含：文件路径与所属模块、职责、关键字段/方法/JSON 字段、调用关系、实现要点、错误处理、注意点与常见坑）；UI 改动同步 `RelayAirFrame/Theme/Widgets/Icons/UiSource/PreviewTest` 文档与截图清单；Android 改动同步 `android/*`；Linux 打包改动同步 `server/LinuxPackaging.md`；测试改动同步对应测试文档或源码文档的“测试覆盖”。
+1. **代码-文档同步**：每次新增/修改生产源码、脚本或打包文件，必须在 `structure/` 新增/更新对应文档（至少包含：文件路径与所属模块、职责、关键字段/方法/JSON 字段、调用关系、实现要点、错误处理、注意点与常见坑）；UI 改动同步 `RelayAirFrame/Theme/Widgets/Icons/UiSource/PreviewTest` 文档与截图清单；Android 改动同步 `android/*`；Linux 打包改动同步 `server/LinuxPackaging.md`；直连白名单改动同步 `core/DirectBypassDomains.md`、`DirectBypassDomainsTest.md`、`DirectBypassRoutingTest.md` 与本文档的索引/测试计数；测试改动同步对应测试文档或源码文档的“测试覆盖”。
 2. **总览索引同步**：新增/重命名/删除 `structure/**/*.md` 时必须更新本文件第 4 节分类索引；索引必须能链接到 `structure/**` 下全部 `.md`（不含本文件自身）。已删除的旧文档（`client/RelayWebServer.md`、`client/RelayEdgeLauncher.md`、`client-web/*`）不得再出现在索引中。
 3. **不臆造**：只写代码中实际存在的类名、方法名、字段名、JSON 字段、系统属性、文件名；未实现/未验证的功能明确写“未实现/未验证/既有基线未单列”。UI 相关禁止再写 Edge/WebView/HTTP API/随机 token/`/api/*`（除非说明“旧版本已删除/Android 的 WebView 独立实现”）。
 4. **不覆盖无关文档**：只对本次改动相关文档做补漏/纠错；`structure/core/{ApiMessages,RelayServer,ServerConfig}.md`、`structure/protocol/*`、`structure/server/{Main,ServerConsole,ServerSetup,ApiMessagesTest,ControlApiIntegrationTest,ServerSetupTest}.md` 等既有文档保持其结构；发现与代码不一致时做最小纠错并保留其他内容。
@@ -469,9 +476,10 @@ gh release upload v0.3.0 dist/SHA256SUMS.txt --repo Gen1us1337/ShadowRelay --clo
 17. **`--restore-proxy` 先于 GUI 分派生效**：`Main.run` 在 `if (gui)` 之前处理 `restoreOnly`——以旧 `ClientApp.open` 打开配置、`cleanupStaleProxy()` 清理旧 PAC 后退出 0（不会打开 Relay Air、不会启动 VPN）；不需要 `--menu`。`--ui --restore-proxy` 在 headless 环境仍会先因 `forceUi && headless` 返回 2。新入口正常启动时也会自动 `cleanupLegacySystemProxy()`。
 18. **关闭原生窗口即退出应用**：`RelayAirFrame.requestExit()` 在 `CONNECTED`/`CONNECTING` 时先确认，随后后台 `disconnect`+`close`、窗口 `dispose`、`onExit` 释放主线程；JVM 关闭钩子再兜底 `disconnect`+`close`。无托盘/后台保活；`shadowrelay.noUi=true` 无窗口需外部终止。
 19. **`isAvailable()` 不检查 `libcronet.dll`**：缺它时 `engineAvailable=true` 但启动 sing-box 失败；引擎目录三个文件都要有；`locateEngineDir` 属性/环境变量覆盖时不做存在性校验。
-20. **FakeIP 时代理只看到域名（CONNECT 域名），看不到真实目标 IP**：`LocalProxyServer` 的规则匹配基于域名后缀+端口；服务器侧再做上游 DNS 与公网校验（`PublicUpstreamConnector`），`OPEN_GLOBAL` 跳过的只是白名单，不是公网/SSRF 防护。
+20. **FakeIP 时代理只看到域名（CONNECT 域名），看不到真实目标 IP**：`LocalProxyServer` 的规则匹配基于域名后缀+端口；服务器侧再做上游 DNS 与公网校验（`PublicUpstreamConnector`），`OPEN_GLOBAL` 跳过的只是白名单，不是公网/SSRF 防护。 智能模式直连白名单同理：只按域名后缀判断（不检查端口/URL 路径），详见第 26 条。
 21. **日志中的域名**：`wintun-engine.log` 可能含目标域名；`logs/client.log` 不含载荷/令牌；分享日志/截图前注意脱敏。原生 UI 不再打印带 token 的 URL。
 22. **发布合规**：Windows/Linux 发行包保留 `THIRD-PARTY-NOTICES.txt`、`app/engine/LICENSE-sing-box.txt`、`LICENSE-wintun.txt`、`README-*.txt`；sing-box 是 GPLv3 独立可执行文件（提供对应源码链接）；不要把旧 WinDivert 驱动作为新包一部分；Linux 包不再包含已弃用的 Linux 客户端。
 23. **Linux 打包（server-only）**：`package-linux.py` 需 `--jre`（Linux x64 JRE 25 目录，本机 `.tools/linux-jre25`）和已构建的 `shadowrelay-server/target/shadowrelay-server.jar`；Windows 上只能打包不能运行；默认输出 `dist/ShadowRelay-Server-Linux-x64.tar.gz`（旧 `ShadowRelay-Linux-x64.tar.gz` 是 v0.2.x 旧包）。`packaging/linux/shadowrelay-client`/`ShadowRelay.png` 仍在仓库但不打包；根 README/docs 的打包描述待 lead 同步。
 24. **Android 旧客户端**：仍是 `RULE_SYNC` 整表 + 本地 `rules.json`；每次连接/改规则会把本机规则整表推给服务器（**覆盖**服务器当前白名单，含 Windows/控制台通过控制 API 添加的规则），反之亦然；不迁移到 Control API。方案 A 依赖应用遵守 Android 系统 HTTP 代理；不处理 UDP/QUIC/WebRTC；release 用 debug key 自签名；未真机验收；`android/README.md` 的发布/验证部分是历史记录。详见 `structure/android/README.md`。
 25. **不要修改/删除旧路径代码而不更新 `Main`/文档/测试**：`--menu`、非 Windows 默认仍依赖 `ClientApp`/`ClientTerminal`；`AppPaths` 与 `WindowsSystemProxy.restoreIfOwned` 仍被新入口使用；旧 `RulesStore`/`UiPreferences`/`UiTheme`/`ShadowRelayFrame` 仍在仓库但新入口不调用。
+26. **智能模式直连白名单（`DirectBypassDomains`）只在智能模式优先于服务器规则**：`shouldTunnel` 顺序为「全局分支 → 智能白名单 → 服务器规则」；白名单命中即直连，即使服务器规则也包含该域名/端口；`GLOBAL` 下不调用白名单（公网仍 `OPEN_GLOBAL`）。白名单是**域名粒度**（HTTPS 只看到 `CONNECT host:port`，不能按 `/v1` 路径判断；同域名所有路径/端口直连），不匹配 IP/`localhost`。来源含内置 `deepseek.com` 等、只读 DSH 配置（`~/.dsh`，可用 `-Dshadowrelay.dsh.home` 覆盖）、构造时的 `-Dshadowrelay.direct.whitelist`/`SHADOWRELAY_DIRECT_WHITELIST` 显式项与 `*BASE_URL*`/`*API_URL*`/`*_ENDPOINT` 环境变量中带 `/v1` 的 URL；DSH 文件 30 秒 TTL，属性/环境变量仅构造 `LocalProxyServer` 时读一次。它不写入服务器规则/协议/UI/PAC/`sing-box` 配置，也没有界面开关；改 `BUILT_IN` 或判断顺序时同步 `DirectBypassDomainsTest`/`DirectBypassRoutingTest`、`LocalProxyServer.md` 与本文档。

@@ -182,7 +182,7 @@ public static String buildConfigJson(Mode mode, int proxyPort, String interfaceN
 - **Java 进程直连在 `hijack-dns` 之前**：`process_name: java.exe / javaw.exe / ShadowRelay.exe → direct`。Java 需要自己直连服务器与直连目标，且它用 `DirectDnsResolver` 发 DNS（不能被 FakeIP 劫持，否则直连目标得到 `198.18.x` 假地址）。`ShadowRelay.exe` 是发行版启动器名；开发/测试时 Java 进程名可能是 `java.exe`/`javaw.exe`。
 - **额外旁路进程在 `hijack-dns` 之后**：`-Dshadowrelay.engine.bypassProcesses=a.exe,b.exe`（逗号分隔、去重、忽略空白），规则为 `process_name → route direct`。注释说明此顺序"保留其域名还原能力，但 TCP 直连绕过本地 HTTP 代理"；该属性**仅用于测试/排障**（例如保护 DSH 自身连通），正常发行不设置。
 - **UDP 策略**：
-  - 智能模式：拒绝 UDP 443（QUIC 强制回落 TCP，回落后的 TCP 再按规则走隧道或直连）；其它 UDP `direct`（不经过服务器，可能走物理网卡）。
+  - 智能模式：拒绝 UDP 443（QUIC 强制回落 TCP，回落后的 TCP 再经 `LocalProxyServer` 分流——直连白名单 `DirectBypassDomains` 命中优先直连，其余按服务器规则走隧道或直连；白名单仅智能模式生效）；其它 UDP `direct`（不经过服务器，可能走物理网卡）。
   - 全局模式：拒绝**除 DNS 之外的全部 UDP**（DNS 由前面的 `hijack-dns` 规则优先处理），避免 UDP 绕过服务器泄漏；QUIC 同样回落 TCP。
 - **最终规则** `{action: route, outbound: proxy}` + `route.final = "proxy"`：所有未被前面规则处理的 TCP 交给 HTTP 出站，即交给 `LocalProxyServer`；之后由它决定 `OPEN`/`OPEN_GLOBAL` 还是直连——所以**规则热更新不需要重启数据面**，只有模式切换（UDP 策略变化）才 `restart`。
 - **测试/排障属性**（正常不设置）：

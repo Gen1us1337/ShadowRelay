@@ -2,6 +2,15 @@
 
 本文件记录 ShadowRelay 面向用户的主要变更。更详细的技术说明见 [`docs/releases/`](docs/releases/) 与 [`structure/README.md`](structure/README.md)。
 
+## [Unreleased]
+
+### Fixed
+
+- **智能模式直连白名单（DSH 模型请求重试）**：新增 `DirectBypassDomains`，在智能模式下把 DSH 官方域名（`deepseek.com`）、DSH 配置中含 `/v1` 路径的模型 API 域名（自动读取 `~/.dsh/.credentials.yaml` 与 `~/.dsh/profiles/*/cordis*.yml`，当前会识别 `4sapi.ai`、`ai.rainyun.com`）以及内置的常见 `/v1` 模型 API 域名加入直连白名单，**优先于服务器规则直接连接**，避免开启 VPN 后 DSH 模型请求被误送进隧道而反复重试。
+- 可通过 `-Dshadowrelay.direct.whitelist=domain1,domain2` 或环境变量 `SHADOWRELAY_DIRECT_WHITELIST` 追加自定义直连域名；`-Dshadowrelay.dsh.home=<dir>` 可覆盖 DSH 配置目录。
+- **全局模式不受影响**：`OPEN_GLOBAL` 仍按原语义转发全部公网 TCP，直连白名单只作用于智能模式。
+- 新增 `DirectBypassDomainsTest`（3 项）与 `DirectBypassRoutingTest`（智能覆盖规则、全局不生效）；core 测试增至 18，全量 44 项（42 通过、2 skipped）。
+
 ## [0.3.0] - 2026-12-27
 
 主题：**Relay Air 原生桌面 UI + Wintun 系统 VPN + 服务器权威规则/配置**。

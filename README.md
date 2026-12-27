@@ -7,6 +7,7 @@ Windows 客户端（0.3.0：Relay Air 新 UI + Wintun 系统 VPN）+ Android 客
 > - 新入口为 Relay Air **原生桌面界面**（Swing/Java2D，浅色/暗色，无 Edge/WebView 依赖）+ Wintun 虚拟网卡，智能模式「规则命中走服务器、其余直连」，全局模式「TCP 全部经服务器」；
 > - **规则与配置以服务器为唯一真源**：客户端只负责添加/移除规则，服务器保存成功后热更新并广播给所有控制会话；客户端不再使用本地 `rules.json`，也没有本地规则导入/导出；
 > - 延迟、上下行速率（低速 KB/s、高速 MB/s）、双主题与首次启用引导已实现在新界面；
+> - **智能模式直连白名单**：DSH / DeepSeek 与 DSH 配置中含 `/v1` 路径的模型 API 域名（如 `4sapi.ai`、`ai.rainyun.com`）自动直连，优先于服务器规则；全局模式不受影响，避免开启 VPN 后 DSH 模型请求被误路由而重试。
 > - 用户态数据面使用随包分发的 sing-box 1.14.11（Wintun + FakeIP + HTTP 出站），控制面、协议、规则与 UI 为自研；UDP/IPv6 的边界见下文与 `packaging/windows/README-Windows.txt`。
 > - **逐文件详细说明、调用关系与实现方法见 [`structure/README.md`](structure/README.md)。**
 >

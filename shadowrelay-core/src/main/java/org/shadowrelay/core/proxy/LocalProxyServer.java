@@ -58,6 +58,7 @@ public final class LocalProxyServer implements AutoCloseable {
     private volatile Mode mode;
     private final TunnelClient tunnel;
     private final RelayStats stats;
+    private final DirectBypassDomains directBypass;
     private final Set<Socket> clientSockets = ConcurrentHashMap.newKeySet();
     private final AtomicInteger tunneledActive = new AtomicInteger();
     private final AtomicInteger directActive = new AtomicInteger();
@@ -77,6 +78,9 @@ public final class LocalProxyServer implements AutoCloseable {
         this.tunnel = new TunnelClient(this.config, token);
         this.stats = new RelayStats();
         this.mode = mode == null ? Mode.SMART : mode;
+        this.directBypass = DirectBypassDomains.loadDefault();
+        Log.info("智能模式直连白名单：" + directBypass.domains().size()
+                + " 个域名（DSH 与模型 /v1 API；仅智能模式生效，全局模式不受影响）");
         this.pacBody = PacScript.build(this.config.rules.domains,
                 this.config.proxy.listenHost, this.config.proxy.listenPort);
     }
@@ -418,6 +422,7 @@ public final class LocalProxyServer implements AutoCloseable {
 
     private boolean shouldTunnel(Authority target) {
         if (mode == Mode.GLOBAL) {
+            // 全局模式不受智能直连白名单影响：公网目标一律经服务器（OPEN_GLOBAL）。
             if (target.ipv4()) {
                 try {
                     return IpRules.isPublicIpv4(IpRules.parseIpv4(target.host()));
@@ -426,6 +431,11 @@ public final class LocalProxyServer implements AutoCloseable {
                 }
             }
             return true;
+        }
+        // 智能模式：DSH 及其它带 /v1 的模型 API 域名始终本机直连，优先于服务器规则。
+        // 这是为了防止模型请求被误送进隧道后失败重试；全局模式保持原语义。
+        if (!target.ipv4() && directBypass.matches(target.host())) {
+            return false;
         }
         return !target.ipv4() && isAllowed(target.host(), target.port());
     }
