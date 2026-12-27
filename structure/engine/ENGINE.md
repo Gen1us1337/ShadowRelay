@@ -16,9 +16,9 @@ ShadowRelay Windows 端是 **自研控制面（Java）+ 成熟数据面（sing-b
 
 | 层 | 组件 | 说明 |
 | --- | --- | --- |
-| 控制面（自研） | `RelayController` / `RelayWebServer` / `ControlClient` / `LocalProxyServer` / `TunnelClient` / `RelayServer` 等 | 连接生命周期、服务器权威规则/配置、控制 API、TLS 1.3 隧道、智能/全局分流、本机 HTTP 代理、延迟与速率、Relay Air UI、Wintun 封装与打包 |
+| 控制面（自研） | `RelayController` / `RelayUiSource` / `RelayAirFrame` / `RelayAirTheme` / `RelayAirWidgets` / `RelayAirIcons` / `ControlClient` / `LocalProxyServer` / `TunnelClient` / `RelayServer` 等 | 连接生命周期、服务器权威规则/配置、控制 API、TLS 1.3 隧道、智能/全局分流、本机 HTTP 代理、延迟与速率、Relay Air UI（Swing/Java2D 原生）、Wintun 封装与打包 |
 | 数据面（第三方二进制） | `sing-box.exe` v1.14.11（GPLv3）+ `wintun.dll` 0.14.1（WireGuard LLC） | 创建 Wintun 虚拟网卡、FakeIP DNS、capture TCP 并把全部 TCP 经 HTTP 出站交给 `127.0.0.1:<本地代理端口>`，以及 `process_name` 直连规则 |
-| UI 宿主（不打包） | Microsoft Edge app 窗口 | 由 `RelayEdgeLauncher` 以 `--app=http://127.0.0.1:<port>/?token=…` 启动；本机仅回环、随机 token |
+| UI（JVM 内原生） | `RelayAirFrame`（Swing/Java2D） | 由 `RelayApplication` 在 EDT 创建；**不启动本地 HTTP 服务、不依赖 Edge/WebView2/浏览器、无随机 token**；窗口图标来自 `assets/icon-256.png` |
 
 - 数据面配置由 `WindowsTunEngine.buildConfigJson(...)` 生成，写入 `%APPDATA%\ShadowRelay\runtime\wintun-engine.json`；完整字段与规则顺序见 `structure/platform-windows/WindowsTunEngine.md`。
 - **规则不写进 sing-box 配置**：Wintun 只把 TCP 交给本地 HTTP 代理；`LocalProxyServer` 再按服务器规则/模式决定走隧道还是直连。因此服务器规则增删**不需要重启引擎**；只有智能/全局切换（UDP 策略不同）才重启数据面。
@@ -126,7 +126,7 @@ endlocal
 - 作用：以 **管理员权限**（`-Verb RunAs` 弹 UAC）启动同目录的 `ShadowRelay.exe`；`-WindowStyle Hidden` 隐藏 PowerShell 窗口；`-NoProfile -ExecutionPolicy Bypass` 避免用户配置/执行策略干扰。
 - `cd /d "%~dp0"` 与 `-WorkingDirectory '%~dp0'` 把工作目录设为脚本所在目录（ShadowRelay.exe 所在目录），帮助 `locateEngineDir()` 通过工作目录找到 `engine/`/`app/engine/`（发行包内 exe 同级或 `app/` 下），并保证 `ShadowRelay.exe` 相对路径正确。
 - **前提**：同目录存在 `ShadowRelay.exe`（由发行构建/打包产生，不在源码仓库内，也不是 `ShadowRelay.cmd` 本身）。直接双击 `ShadowRelay.cmd` 会弹 UAC；也可以右键"以管理员身份运行"。
-- `ShadowRelay.exe` 以非管理员启动时 UI 可打开但无法启用 Wintun VPN（`RelayWebServer` `/api/status.admin=false`、连接失败提示管理员权限；`/api/elevate` 只给出提示）。`README-Windows.txt` 建议使用 `ShadowRelay.cmd`（或管理员运行 exe）。
+- `ShadowRelay.exe` 以非管理员启动时 UI 可打开但无法启用 Wintun VPN（`RelayUiSource.isAdministrator()` 为 false → `RelayAirFrame` 显示管理员提示与“查看处理办法”，`elevateMessage()` 只给出提示）。`README-Windows.txt` 建议使用 `ShadowRelay.cmd`（或管理员运行 exe）。
 - 旧终端模式可通过 `ShadowRelay.exe --menu`（见 `README-Windows.txt` 第七节；它是旧浏览器代理兼容路径，不是 Wintun VPN）。
 - **不要把 `ShadowRelay.cmd` 当成打包脚本**：它不复制引擎、不构建；打包/发布由外部流程（GitHub Releases 或 jpackage）完成。
 
@@ -135,7 +135,7 @@ endlocal
 版本 0.3.0 · Windows x64（Wintun 系统 VPN + Relay Air UI），共八节：
 
 1. **快速开始**：整个文件夹放固定位置（不要在压缩包里运行）；右键 `ShadowRelay.cmd` 以管理员运行（或直接双击，脚本弹 UAC）；也可运行 `ShadowRelay.exe`（非管理员能看界面但不能启用 VPN）；首次未配置时点"首次启用"，导入 `client-bootstrap.json` 或手动填服务器地址/端口/指纹/令牌；点击"连接"后客户端依次做：固定指纹 TLS 1.3 + 令牌连接服务器 → 读取服务器权威规则/配置 → 启动本地代理与 Wintun 数据面 → 接管所有应用的 TCP；说明智能/全局语义与模式切换约 1–3 秒；断开/退出时停止引擎、关闭代理、恢复路由与 DNS。
-2. **界面与主题**：顶部导航（连接、分流规则、节点配置、通道、活动）+ 右上齿轮偏好；浅色/暗色主题保存在本机；顶栏延迟（ms）、上下行速率（<1 MB/s 用 KB/s、≥1 MB/s 用 MB/s、断开显示 `—`）；UI 由 `127.0.0.1` 随机端口 Web 服务提供，用 Microsoft Edge app 窗口显示，所有 `/api` 请求要求随机 `X-SR-Token`。
+2. **界面与主题**：顶部导航（连接、分流规则、节点配置、通道、活动）+ 右上齿轮偏好；浅色/暗色主题保存在本机（`relay-ui.json`）；顶栏延迟（ms）、上下行速率（<1 MB/s 用 KB/s、≥1 MB/s 用 MB/s、断开显示 `—`）；**界面是 Swing/Java2D 原生桌面窗口，全部视觉由本机 Java 代码绘制；不启动本地 Web 服务，不依赖 Edge、WebView2、Chrome 或任何浏览器，也不需要网络访问本机端口**（2026-12-27 版 `README-Windows.txt` 已更新）。
 3. **规则与配置都在服务器**：规则只保存在 `server.json`，客户端不生成 `rules.json`、无本地导入/导出；规则页添加/移除 → 服务器保存 → 先更新服务端策略再向所有已连接控制会话广播 `rules.changed` → 各客户端热更新本地代理，无需重启 Wintun，已有连接不中断、新连接生效；失败保留旧规则；配置页只读展示服务器配置；修改配置在服务器控制台操作；客户端只保存连接地址、证书指纹、独立令牌文件与界面主题；服务端控制台与 `--default-mode` 可设默认模式，客户端首次连接读取默认模式，之后可在界面切换。
 4. **UDP / QUIC 与 IPv6 策略（当前边界）**：服务器隧道只承载 TCP；智能模式 UDP 443（QUIC）被拒绝、其它 UDP 直连；全局模式除 DNS 外 UDP 全部拒绝（防 UDP 泄漏），QUIC 回落 TCP；IPv6：Wintun 只分配 IPv4，AAAA 被拒，回落 IPv4；不支持 UDP 游戏/VoIP；HTTP/3 自动回落 HTTP/2/1.1；DNS 用 FakeIP（`198.18.0.0/15`），本地代理直连使用独立公共 DNS（`223.5.5.5 / 119.29.29.29 / 1.1.1.1 / 8.8.8.8`，`-Dshadowrelay.direct.dns=...` 覆盖）绕开 FakeIP。
 5. **数据面与实现边界（必读）**：控制面完全自研（列出）；数据面采用随包分发的 sing-box 1.14.11（Wintun 驱动、FakeIP DNS、把全部 TCP 经 HTTP 出站交给本地代理），"自研控制面 + 成熟数据面"，不是从零实现的 TCP/IP 协议栈；sing-box 是独立可执行文件（GPLv3），源码与许可证见 `engine/`；Wintun 网卡每次启动用唯一名字 `ShadowRelayVpn<随机后缀>`，进程异常退出后残留网卡可在设备管理器卸载或重启；正常断开/退出自动清理。
@@ -152,7 +152,7 @@ endlocal
 
    并明确：ShadowRelay 不再写入系统代理/PAC，也不安装 CA 根证书、不做 HTTPS 中间人解密。
 
-7. **故障排查**：管理员权限提示；未找到引擎组件（检查 `ShadowRelay\app\engine` 下 `sing-box.exe`、`libcronet.dll`、`wintun.dll`，不要只复制 exe）；证书指纹不匹配/令牌无效（重新导入最新 bootstrap）；连接后无法上网（查看活动/log/client.log/runtime 引擎日志、服务器可达/防火墙、杀软拦截）；旧 Wintun 网卡导致启动慢（重启/设备管理器卸载 `ShadowRelayVpn*`）；Edge 未弹出（手动用日志中的 URL 或确认 Edge 安装；可 `ShadowRelay.exe --menu` 旧终端兼容路径，非新 Wintun VPN）；UDP/游戏/VoIP 边界。
+7. **故障排查**：管理员权限提示；未找到引擎组件（检查 `ShadowRelay\app\engine` 下 `sing-box.exe`、`libcronet.dll`、`wintun.dll`，不要只复制 exe）；证书指纹不匹配/令牌无效（重新导入最新 bootstrap）；连接后无法上网（查看活动/log/client.log/runtime 引擎日志、服务器可达/防火墙、杀软拦截）；旧 Wintun 网卡导致启动慢（重启/设备管理器卸载 `ShadowRelayVpn*`）；**首次使用窗口未出现**（查看 `%APPDATA%\ShadowRelay\logs\client.log`；确认显示器分辨率足够——默认窗口 1220×800、最小 1120×780，会自动适配可用桌面区域；也可 `ShadowRelay.exe --menu` 使用旧终端代理模式，仅浏览器代理兼容路径，不是新的 Wintun VPN）；UDP/游戏/VoIP 边界。
 8. **从源码构建/测试（开发者）**：
 
 ```
@@ -164,7 +164,7 @@ Maven（JDK 25+，本机用 JDK 27 编译）：
 详细逐文件说明、调用关系与架构见仓库根目录 structure/README.md。
 ```
 
-> 备注：实际运行时还有 `runtime/wintun-engine.json`、`runtime/wintun-engine.out`，以及 Edge 用户数据目录 `%APPDATA%\ShadowRelay\edge-ui-profile`（由 `RelayApplication`/`RelayEdgeLauncher` 创建），`README-Windows.txt` 的数据位置一节未逐一列出，本文档与 `WindowsTunEngine.md`/`RelayEdgeLauncher.md` 有完整说明。
+> 备注：实际运行时还有 `runtime/wintun-engine.json`、`runtime/wintun-engine.out`，`README-Windows.txt` 的数据位置一节未逐一列出，本文档与 `WindowsTunEngine.md`/`RelayApplication.md` 有完整说明。旧 WebUI 版的 `edge-ui-profile/` 不再创建（`RelayEdgeLauncher` 已删除）；升级目录里残留的 `edge-ui-profile/` 可手动删除。
 
 ## 七、`packaging/windows/THIRD-PARTY-NOTICES.txt`（第三方声明，发布合规）
 
@@ -173,7 +173,7 @@ Maven（JDK 25+，本机用 JDK 27 编译）：
 | 组件 | 版本/角色 | 许可与说明 |
 | --- | --- | --- |
 | Eclipse Temurin JRE 25 | 发行包内置 Windows 运行时 | GPLv2 with Classpath Exception；附加许可在 `runtime/legal/`；来源 https://adoptium.net/ |
-| FlatLaf 3.5.4 | 旧 Swing UI Look and Feel | Apache License 2.0（仍随依赖打包，尽管新 UI 是 Web） |
+| FlatLaf 3.5.4 | Swing Look and Feel（原生文件选择器/滚动条等标准控件；Relay Air 自绘组件不依赖） | Apache License 2.0；`RelayAirTheme.install` 使用 `FlatLightLaf`/`FlatDarkLaf` |
 | Jackson Databind/Core/Annotations 2.17.2 | JSON 配置与控制 API | Apache License 2.0 |
 | Bouncy Castle bcpkix/bcprov 1.78.1 | 自签证书生成、TLS provider 工具 | Bouncy Castle Licence（MIT-style） |
 | JUnit Jupiter 5.10.3 | 仅测试，不进入运行时发行包 | — |
@@ -181,7 +181,7 @@ Maven（JDK 25+，本机用 JDK 27 编译）：
 | Mascot artwork（dragon girl / ojousama） | 早期 UI 迭代素材用户提供 | "当前 Relay Air UI 仅嵌入应用图标；不加载外部角色素材" |
 | **sing-box 1.14.11** | Wintun 用户态数据面，作为 `app/engine/sing-box.exe` 与 `libcronet.dll` 分发 | **GNU GPLv3**；版权 nekohasekai；完整文本 `app/engine/LICENSE-sing-box.txt`；源码 https://github.com/SagerNet/sing-box/tree/v1.14.11 |
 | **Wintun 0.14.1** | Windows 虚拟网络适配器驱动，`app/engine/wintun.dll` | Copyright (C) 2018-2024 WireGuard LLC；Wintun Prebuilt Binaries License，全文 `app/engine/LICENSE-wintun.txt`；来源 https://www.wintun.net/ |
-| Microsoft Edge | 未随包分发，作为本机 UI 的 WebView 宿主 | UI 只在 `127.0.0.1` 提供并带每次运行随机 token；不加载远程内容 |
+| （无浏览器 UI 组件） | 当前 `THIRD-PARTY-NOTICES.txt` 不再列 Edge 为 UI 组件 | notice 原文：Relay Air 由 Java Swing/Java2D 原生绘制；Microsoft Edge、WebView2 及其他浏览器不需要也不随 UI 捆绑；不使用本地 HTTP UI 服务或远程 Web 内容 |
 | ShadowRelay 自身源码 | — | 本 notice 不额外授予许可（见仓库根 `LICENSE`） |
 
 发布/打包时的合规要求：
@@ -223,7 +223,7 @@ ShadowRelay/
 
 - 若直接把引擎放 `ShadowRelay/engine/`，`locateEngineDir()` 同样能找到（jar 位于 `ShadowRelay/app/` 时 `base=app`，`base.getParent()/engine = ShadowRelay/engine`）。
 - 开发/源码运行时（无发行包）：默认会找仓库 `packaging/windows/engine/`（工作目录为仓库根时）或 classes 目录邻近的 `engine/`；也可用 `-Dshadowrelay.engine.dir` / `SHADOWRELAY_ENGINE_DIR` 显式指定。
-- 运行时目录 `%APPDATA%\ShadowRelay\runtime\`：`wintun-engine.json`、`wintun-engine.log`、`wintun-engine.out`；Edge profile 在 `%APPDATA%\ShadowRelay\edge-ui-profile\`。
+- 运行时目录 `%APPDATA%\ShadowRelay\runtime\`：`wintun-engine.json`、`wintun-engine.log`、`wintun-engine.out`；原生 UI 不在该目录产生浏览器 profile（旧版 `edge-ui-profile/` 可删）。客户端源码资源：`shadowrelay-client/src/main/resources/org/shadowrelay/client/assets/icon-256.png`（窗口图标），不再有 `client/web/` 目录。
 
 ## 九、构建、下载、测试与验证命令
 
@@ -250,7 +250,7 @@ java --enable-native-access=ALL-UNNAMED -jar shadowrelay-server/target/shadowrel
 ```
 
 - 引擎二进制不会出现在 `git status`（被忽略）；检查 `git check-ignore -v packaging/windows/engine/*.exe`。
-- 本次全量测试实测结果：**全部通过**——`shadowrelay-core` 14、`shadowrelay-platform-windows` 1（skipped）、`shadowrelay-client` 8（1 skipped）、`shadowrelay-server` 16。详见 `structure/README.md` 的“构建、测试与实测记录”。
+- 本次全量测试实测结果（2026-12-27 09:23–09:25 的 surefire 报告）：**全部通过**——`shadowrelay-core` 14、`shadowrelay-platform-windows` 1（skipped）、`shadowrelay-client` 9（1 skipped，含新增的 `RelayAirPreviewTest` 1 个通过）、`shadowrelay-server` 16。详见 `structure/README.md` 的“构建、测试与实测记录”。
 - 受控 Wintun 真机联调（由 lead 执行）验证了：智能模式 `example.com`/`www.iana.org` 走隧道 200、`example.org` 直连 200；全局模式 `example.org` 200 且 tunneled 2/direct 0；规则增删热更新；latency 与 speedUpBps/speedDownBps 有值；断开后默认路由恢复。
 
 ## 十、常见坑
@@ -266,4 +266,4 @@ java --enable-native-access=ALL-UNNAMED -jar shadowrelay-server/target/shadowrel
 9. **发布合规**：保留所有许可证；不要漏掉 `THIRD-PARTY-NOTICES.txt` 与 `app/engine/LICENSE-*.txt`；不要分发旧 WinDivert 驱动作为新包一部分。
 10. **`fetch-windows-engine.py` 没有校验“已存在则跳过”**：每次全量下载；若网络不可用，可手动放置文件并用 `sha256sum` 对照 `engine/README.md` 表。
 11. **`ShadowRelay.cmd` 依赖同目录 `ShadowRelay.exe`**：源码仓库没有这个 exe；从源码运行时请用 Maven 产物 + `java -jar`（或发行包）。
-12. **运行时数据清理**：`edge-ui-profile` 增大可安全删除（应用未运行时）；`runtime/wintun-engine.log` 可能含访问域名，分享日志时注意脱敏。
+12. **运行时数据清理**：`runtime/wintun-engine.log` 可能含访问域名，分享日志时注意脱敏；原生 UI 不再创建 `edge-ui-profile`（旧版残留可删除）；`runtime/wintun-engine.json/out` 由引擎每次启动重写。

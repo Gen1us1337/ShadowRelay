@@ -25,8 +25,8 @@ ShadowRelay 0.3.0 · Windows x64（Wintun 系统 VPN + Relay Air UI）
 - 浅色与暗色主题可在「偏好」里一键切换并保存到本机；网络/规则/节点配置不受主题影响。
 - 顶栏持续显示：服务器延迟（ms）、上行速率、下行速率；速率低于 1 MB/s 用 KB/s，
   达到或高于 1 MB/s 用 MB/s；断开时显示 —。
-- 界面由本机 127.0.0.1 随机端口的 Web 服务提供，使用 Microsoft Edge 的 app 窗口显示；
-  需要系统已安装 Edge（Windows 11 默认自带）。所有 /api 请求都要求随机 X-SR-Token。
+- 界面是 **Swing/Java2D 原生桌面窗口**，全部视觉由本机 Java 代码绘制；不启动本地 Web 服务，
+  **不依赖 Edge、WebView2、Chrome 或任何浏览器**，也不需要网络访问本机端口。
 
 三、规则与配置都在服务器
 ------------------------
@@ -87,9 +87,9 @@ ShadowRelay 不再写入系统代理/PAC，也不安装 CA 根证书、不做 HT
 * 连接后无法上网：查看界面「活动」/ logs/client.log / runtime/wintun-engine.log；
   确认服务器可访问、服务器防火墙放行 TCP 监听端口；停用杀毒/安全软件对 Wintun 的拦截。
 * 旧 Wintun 网卡导致启动慢/失败：重启电脑，或在设备管理器卸载残留的 ShadowRelayVpn* 网卡。
-* 首次使用如 Edge 未自动弹出：手动打开 %APPDATA%\ShadowRelay\runtime 外的日志查找 UI 地址，
-  或确认本机已安装 Microsoft Edge。也可以运行 ShadowRelay.exe --menu 使用旧终端代理模式
-  （仅浏览器代理兼容路径，不是新的 Wintun VPN）。
+* 首次使用窗口未出现：查看 %APPDATA%\ShadowRelay\logs\client.log；确认显示器分辨率足够
+  （默认窗口 1220×800，最小 1120×780，会自动适配可用桌面区域）。也可以运行 `ShadowRelay.exe --menu`
+  使用旧终端代理模式（仅浏览器代理兼容路径，不是新的 Wintun VPN）。
 * UDP/游戏/VoIP 不走服务器是当前设计边界；QUIC 已被拒绝以强制 TCP 回落。
 
 八、从源码构建 / 测试（开发者）

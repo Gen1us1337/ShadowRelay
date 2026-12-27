@@ -215,12 +215,12 @@ public static String buildConfigJson(Mode mode, int proxyPort, String interfaceN
 | 调用方 | 调用 | 说明 |
 | --- | --- | --- |
 | `RelayController` 构造器 | `WindowsTunEngine.locateEngineDir()` | 确定 `engineDir` |
-| `RelayController.engineAvailable()` | `new WindowsTunEngine(engineDir, runtimeDir, 0).isAvailable()` | `/api/status` 的 `engineAvailable`；连接前置检查 |
-| `RelayController.isAdministrator()` | `WindowsTunEngine.isAdministrator()` | `/api/status` 的 `admin`；连接前置检查（失败提示用管理员启动器） |
+| `RelayController.engineAvailable()` | `new WindowsTunEngine(engineDir, runtimeDir, 0).isAvailable()` | `RelayUiSource.engineAvailable()`（`RelayAirFrame` 的连接页/偏好页据此显示“未找到引擎组件”与引导；连接前置检查） |
+| `RelayController.isAdministrator()` | `WindowsTunEngine.isAdministrator()` | `RelayUiSource.isAdministrator()`（`RelayAirFrame` 据此显示管理员引导/提示；连接前置检查，失败提示用管理员启动器） |
 | `RelayController.connect()` | `new WindowsTunEngine(engineDir, runtimeDir, proxyPort)` → `start(Mode.parse(mode()))` | 在 `LocalProxyServer` 启动后启动数据面；失败时 `stop()` 并清理代理/控制连接 |
 | `RelayController.setMode()` | `engine.restart(Mode.parse(next))` | 先重启数据面，再 `localProxy.updateMode(next)`；失败回滚 `restart(previous)` |
 | `RelayController.disconnect()/close()` | `engine.stop()` | 先停 Wintun 数据面，再关本地代理与控制连接，恢复系统网络 |
-| `RelayApplication` / `RelayController.elevateMessage()` | 无直接调用 | `/api/elevate` 只返回提示"以管理员身份运行 ShadowRelay.cmd/ShadowRelay.exe" |
+| `RelayApplication` / `RelayController.elevateMessage()` | 无直接调用 | `RelayController.elevateMessage()` 返回管理员启动提示，由 `RelayAirFrame.showElevateInfo()` 弹窗显示（不自动提权） |
 
 ## 十、常见坑与边界
 

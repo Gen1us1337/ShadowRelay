@@ -18,7 +18,7 @@
 
 | 入口 | 条件 | 调用链 |
 | --- | --- | --- |
-| **新入口**（Relay Air + Wintun） | Windows 有桌面且未指定 `--menu`/`--cli`；或任意平台 `--ui` 且非 headless | `Main.run` → `RelayApplication.run` → `RelayController` + `RelayWebServer` + `RelayEdgeLauncher` → `ControlClient` / `LocalProxyServer` / `TunnelClient` / `WindowsTunEngine` |
+| **新入口**（Relay Air 原生 UI + Wintun） | Windows 有桌面且未指定 `--menu`/`--cli`；或任意平台 `--ui` 且非 headless | `Main.run` → `RelayApplication.run` → `RelayAirFrame`（Swing/Java2D，数据/动作经 `RelayUiSource`）+ `RelayController` → `ControlClient` / `LocalProxyServer` / `TunnelClient` / `WindowsTunEngine`；不启动 HTTP 服务、不依赖 Edge/浏览器 |
 | **旧路径**（浏览器代理 + 系统 PAC 或终端） | 非 Windows 默认；`--menu`/`--cli`；Windows headless 且未 `--ui`；`--restore-proxy` 在 GUI/终端分派之前单独用旧 `ClientApp` 清理旧 PAC 后返回 0（不需要 `--menu`） | `Main.run` → `ClientApp.open` → `ClientTerminal` / `ShadowRelayFrame`（旧 Swing）→ `LocalProxyServer` + `TunnelClient` + `WindowsSystemProxy`/`LinuxSystemProxy`/`WindowsTransparentProxy` |
 
 两者都使用 `client.json`、`client.lock`、令牌文件；**新旧入口不能同时运行**（`ClientApp.open` 与 `RelayController.open` 都用 `configDir/client.lock` 的单实例锁，后启动者会报 `"ShadowRelay 已经有另一个实例在运行，请先关闭它"`）。
@@ -79,7 +79,7 @@ Main (非 Windows / --menu)
 | `RulesStoreTest` | 5 | `RulesStore` 解析/兼容/规范化 |
 | `WinDivertTransparentIntegrationTest` | 1（**skipped**） | 旧 WinDivert 透明模式集成测试（当前环境按条件跳过） |
 
-`shadowrelay-client` 模块实测 8 个测试、1 个 skipped，全部来自上表旧路径；**新入口 `RelayController`/`RelayWebServer`/`RelayApplication`/`RelayEdgeLauncher`/`RelayUiPreferences` 目前没有 JUnit 用例**，靠 `structure/README.md` 记录的受控 Wintun 联调验证。
+`shadowrelay-client` 模块最新实测 9 个测试、1 个 skipped：上表旧路径 8 个（含 1 个 skipped），加上 `RelayAirPreviewTest` 1 个（通过；离屏渲染原生 Relay Air 10 张截图，见 `structure/client/RelayAirPreviewTest.md`）。新入口的 Swing 交互/弹窗/键盘仍无自动化测试；`RelayController` 等业务逻辑以受控 Wintun 联调验证（见 `structure/README.md`）。
 
 辅助/工具类（非测试断言）：`ClientAppCurlDriver`、`IconExport`、`UiSnapshotTool`。
 
@@ -87,9 +87,11 @@ Main (非 Windows / --menu)
 
 1. **不要因为"旧代码"就删除**：`--menu`/`--cli` 与 Linux 默认路径仍在 `Main` 里被调用；旧测试也依赖这些类。要移除必须先调整 `Main` 的分派、帮助文本、`README-Windows.txt`（其故障排查一节仍推荐 `ShadowRelay.exe --menu`）、旧测试与文档。
 2. **新旧入口不要互相引用**：新入口只允许在已说明的两处使用旧类（`AppPaths`、`WindowsSystemProxy.restoreIfOwned`）；新加功能不要通过 `ClientApp`/`RulesStore` 实现。
-3. **`rules.json` 不是新架构的规则来源**：修改新入口的规则逻辑（`RelayController`/`RelayWebServer`/`LocalProxyServer`）时不要读写 `rules.json`；否则会破坏"服务器唯一真源"。
-4. **新旧同名类区分**：`RelayUiPreferences`（新，`relay-ui.json`，light/dark）vs `UiPreferences`（旧，`ui-preferences.json`，四主题）；`RelayController`（新）vs `ClientApp`（旧）；`RelayWebServer`（新）vs `ShadowRelayFrame`（旧 Swing）。
+3. **`rules.json` 不是新架构的规则来源**：修改新入口的规则逻辑（`RelayController`/`RelayAirFrame`/`RelayUiSource`/`LocalProxyServer`）时不要读写 `rules.json`；否则会破坏"服务器唯一真源"。
+4. **新旧同类概念区分**：`RelayUiPreferences`（新，`relay-ui.json`，light/dark，供 `RelayAirTheme`）vs `UiPreferences`（旧，`ui-preferences.json`，四主题，供旧 Swing）；`RelayController`/`RelayAirFrame`（新）vs `ClientApp`/`ShadowRelayFrame`（旧 Swing/终端）；`RelayAirIcons`/`RelayAirWidgets`（新原生组件）vs `UiTheme`/`UiWidgets`/`MascotAssets`（旧）。
 5. **系统代理**：新入口不写 PAC/系统代理，避免与旧入口逻辑冲突；`RelayController` 的启动清理只是兜底。`WindowsSystemProxyTest` 属于平台模块旧测试（本轮实测 1 个 skipped）。
 6. **旧 `WinDivert` 资源**：`packaging/windows/windivert/` 仍在仓库（`WinDivert.dll`、`WinDivert64.sys`、`LICENSE`、`VERSION`），但 `THIRD-PARTY-NOTICES.txt` 说明它不在新发行包启用/打包；新入口不引用 `WindowsTransparentProxy`/`WinDivertNative`。
 7. **`--restore-proxy` 的处理顺序**：`Main.run` 在 `if (gui)` 之前处理 `restoreOnly`——用旧 `ClientApp.open(configPath)` → `cleanupStaleProxy()` → `close()` 清理旧 PAC 后返回 0，不需要 `--menu`，也不会打开 Relay Air；`--ui --restore-proxy` 在 headless 环境仍先返回 2。正常新入口启动时还会自动 `cleanupLegacySystemProxy()`（见 `structure/client/Main.md`）。
 8. **日志与令牌**：旧 `ClientApp` 与新 `RelayController` 都写同一个 `logs/client.log`（由 `Log.configure` 配置）；不要同时在两个进程里运行。
+9. **Linux 终端客户端已弃用**：`ClientApp`/`ClientTerminal` 仍可用于 `--menu` 兼容路径（旧浏览器代理，不是 Wintun VPN），但 Linux 发行包已改为 server-only（`scripts/package-linux.py` 不再复制 `packaging/linux/shadowrelay-client`，也不复制旧 `shadowrelay-client.jar`）。`packaging/linux/shadowrelay-client` 旧启动脚本仍留在仓库但不再随包分发，见 `structure/server/LinuxPackaging.md`。
+10. **新 UI 已删除的旧文件**：`RelayWebServer.java`、`RelayEdgeLauncher.java`、`src/main/resources/org/shadowrelay/client/web/` 已删除；旧 `structure/client/RelayWebServer.md`、`RelayEdgeLauncher.md`、`structure/client-web/*` 也同步删除。参考 UI 文档请用 `structure/client/RelayAirFrame.md`、`RelayAirTheme.md`、`RelayAirWidgets.md`、`RelayAirIcons.md`、`RelayUiSource.java.md`、`RelayAirPreviewTest.md`。

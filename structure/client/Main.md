@@ -81,7 +81,7 @@ return 0;
 ```
 
 - **`--restore-proxy`（`restoreOnly`）先于 GUI/终端分派处理**：无论平台、无论是否 Windows 桌面默认 GUI，都以旧 `ClientApp.open(configPath)` 打开配置（读取 `client.json`/`rules.json`、取得 `client.lock`）→ `cleanupStaleProxy()` 清理仍属于 ShadowRelay 的旧系统代理/PAC → `close()` → 返回 0。它**不会**进入 `RelayApplication`、不会打开 Relay Air，也不启动 Wintun VPN。`forceUi && headless` 的检查在 try 之前，因此 `--ui --restore-proxy` 在无桌面环境仍会先返回 2。
-- `gui == true` → `RelayApplication.run(configPath)`：阻塞到 Edge app 窗口关闭、`/api/quit` 或进程终止；正常返回 0。它自己负责打开 `RelayController`、`RelayWebServer`、Edge 窗口与退出清理（详见 `structure/client/RelayApplication.md`）。
+- `gui == true` → `RelayApplication.run(configPath)`：在 EDT 创建**原生 Swing/Java2D `RelayAirFrame`**（无浏览器依赖、无本地 HTTP 服务），阻塞到用户关闭原生窗口或 JVM 关闭；正常返回 0。它自己负责打开 `RelayController`、安装主题、创建原生窗口与退出清理（详见 `structure/client/RelayApplication.md`）。
 - 否则（非 Windows 默认、`--menu`/`--cli`、Windows headless 且未 `--ui`）→ 旧 `ClientApp.open(configPath)`（读取 `client.json`、`rules.json`、取得 `client.lock`、初始化系统代理状态）+ `ClientTerminal` 交互菜单；注册关闭钩子 `shadowrelay-client-shutdown`；结束后 `app.close()`。
 
 ### 异常处理
@@ -102,7 +102,7 @@ return 0;
 ```
 
 - 覆盖 `RelayApplication.run`、`ClientApp.open`、`ClientTerminal` 抛出的 `Exception`（含 `IOException`、`IllegalArgumentException` 等）。
-- GUI 且非 headless 时弹 Swing 错误框（用 `JOptionPane`，即使新 UI 是 Web 界面，启动阶段错误仍用 Swing 提示）。
+- GUI 且非 headless 时弹 `JOptionPane` 错误框（例如单实例锁冲突、原生窗口创建失败）；原生界面本身就是 Swing，不再有 Web/浏览器相关启动阶段。
 - `Error`（如 `OutOfMemoryError`）不在此捕获。
 
 ## 三、`printHelp()` 输出
@@ -128,10 +128,9 @@ Main.main(args)
        ├─ restoreOnly == true → ClientApp.open → cleanupStaleProxy → close，返回 0（不打开 UI）
        ├─ gui == true → RelayApplication.run(configPath)
             ├─ RelayController.open(configPath)  （client.lock、Log.configure、清理旧系统代理残留）
-            ├─ RelayWebServer(controller, exit::countDown)  （127.0.0.1 随机端口、生成 token）
-            ├─ RelayEdgeLauncher.launch(appUrl, configDir/edge-ui-profile)
-            ├─ 等待 exit（Edge 关闭 / /api/quit / 关闭钩子）
-            └─ dispose：Edge → web.close → controller.close（Wintun 停止 → 代理关闭 → 控制连接关闭）
+            ├─ （EDT）RelayAirTheme.install(theme) + new RelayAirFrame(controller, exit::countDown) + setVisible(true)
+            ├─ 等待 exit（用户关闭原生窗口 → RelayAirFrame.requestExit：后台 disconnect → close → dispose → onExit）
+            └─ JVM 关闭钩子：controller.disconnect() → controller.close()（Wintun 停止 → 代理关闭 → 控制连接关闭）
 ```
 
 ## 五、注意点与常见坑
@@ -141,7 +140,7 @@ Main.main(args)
 3. **配置路径默认值**：`AppPaths.defaultClientConfig()` 依赖 `%APPDATA%`（缺失时使用 `user.home/AppData/Roaming`）；`--config` 传入的路径会被 `RelayController` 规范化并取其父目录作为 `configDir`（令牌、主题、日志、runtime 都在该目录下）。**`--config` 改的不只是 client.json 位置，也改变所有伴随文件的位置。**
 4. **非 GUI 路径的关闭钩子**：`Runtime.addShutdownHook(new Thread(app::close, "shadowrelay-client-shutdown"))`；`ClientApp.close` 负责恢复系统代理（若由它设置）；新入口的关闭钩子在 `RelayApplication` 内部（`shadowrelay-relay-shutdown`）。
 5. **GUI 启动失败弹窗**：`RelayController.open` 的单实例错误（`"ShadowRelay 已经有另一个实例在运行，请先关闭它"`）会在 `Main` 捕获并以 Swing 弹窗呈现，然后返回 2。
-6. **`main` 仅在非 0 时调用 `System.exit`**：正常关闭 UI 返回 0 时，若还有非 daemon 线程未结束，JVM 会继续等到它们结束（`RelayController`/`RelayWebServer` 的线程均为 daemon 或已关闭；Edge 进程已被销毁）。
+6. **`main` 仅在非 0 时调用 `System.exit`**：正常关闭 UI 返回 0 时，若还有非 daemon 线程未结束，JVM 会继续等到它们结束；`RelayController` 的指标定时线程与 Swing EDT/Timer 均为 daemon，关窗流程已经 `disconnect`/`close` 并释放 `client.lock`；JVM 关闭钩子（`shadowrelay-relay-shutdown`）会再兜底执行 `disconnect`/`close`（幂等）。
 7. **`--menu` 在 Windows 上仍是旧浏览器代理模式**：不是新的 Wintun VPN（`README-Windows.txt` 故障排查一节也说明"仅浏览器代理兼容路径，不是新的 Wintun VPN"）。
 8. **`VERSION` 字符串**：`"0.3.0"`；修改版本号时需同步 `packaging/windows/README-Windows.txt`、`THIRD-PARTY-NOTICES.txt` 与根 `README.md` 中提及的版本（如保留）。
 9. **不支持的参数组合**：`--ui --menu` 同时出现时 `forceMenu` 使 `gui=false`（`!forceMenu` 为 false，除非 `forceUi` 为 true）；即 `--ui` 优先于 `--menu`（`forceUi || ...`）。不要在脚本里混用这两个开关。

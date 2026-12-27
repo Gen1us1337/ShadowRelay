@@ -25,7 +25,7 @@
 | --- | --- |
 | 无参数 / `--menu` | `new ServerConsole(configPath).runMenu()` |
 | `--run` | `ServerConsole.runForeground(configPath)`（阻塞直到进程退出） |
-| `--init --host <地址> [--port N] [--domains a,b] [--ip-cidrs ...] [--ports ...] [--default-mode smart|global] [--force]` | 初始化或（已有文件且 `--force` 时）轮换凭据；已有配置但未加 `--force` 返回 2 |
+| `--init --host <地址> [--port N] [--domains a,b] [--ip-cidrs ...] [--ports ...] [--default-mode smart 或 global] [--force]` | 初始化或（已有文件且 `--force` 时）轮换凭据；已有配置但未加 `--force` 返回 2 |
 | `--print-bootstrap` | 加载配置并重新生成 `client-bootstrap.json`，打印路径 |
 | `--default-mode <模式>`（非 `--init`） | 只更新已有配置的默认工作模式 |
 | `--config <路径>` | 覆盖默认 `data/server.json` |

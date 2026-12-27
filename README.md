@@ -4,7 +4,7 @@
 Windows 客户端（0.3.0：Relay Air 新 UI + Wintun 系统 VPN）+ Android 客户端（方案 A，Android 10+）+ Linux 服务端。
 
 > **0.3.0 起，Windows 客户端进入 Wintun 系统 VPN 架构：**
-> - 新入口为 Relay Air 网页界面（浅色/暗色）+ Wintun 虚拟网卡，智能模式「规则命中走服务器、其余直连」，全局模式「TCP 全部经服务器」；
+> - 新入口为 Relay Air **原生桌面界面**（Swing/Java2D，浅色/暗色，无 Edge/WebView 依赖）+ Wintun 虚拟网卡，智能模式「规则命中走服务器、其余直连」，全局模式「TCP 全部经服务器」；
 > - **规则与配置以服务器为唯一真源**：客户端只负责添加/移除规则，服务器保存成功后热更新并广播给所有控制会话；客户端不再使用本地 `rules.json`，也没有本地规则导入/导出；
 > - 延迟、上下行速率（低速 KB/s、高速 MB/s）、双主题与首次启用引导已实现在新界面；
 > - 用户态数据面使用随包分发的 sing-box 1.14.11（Wintun + FakeIP + HTTP 出站），控制面、协议、规则与 UI 为自研；UDP/IPv6 的边界见下文与 `packaging/windows/README-Windows.txt`。
@@ -323,20 +323,25 @@ cd android
 
 ### 发布包（自行构建，可选）
 
-- **Windows**：用 `jpackage --type app-image --name ShadowRelay --input <仅含 shadowrelay-client.jar 的目录> --main-jar shadowrelay-client.jar --main-class org.shadowrelay.client.Main --icon packaging/windows/ShadowRelay.ico --runtime-image <Windows JRE>`，并传入 `--java-options --enable-native-access=ALL-UNNAMED`、`-Dfile.encoding=UTF-8`；将 `packaging/windows/README-Windows.txt`、`THIRD-PARTY-NOTICES.txt` 复制到输出目录，压缩为 `ShadowRelay-Windows-x64.zip`。
-- **Linux**：`python scripts/package-linux.py --jre <Linux x64 Temurin JRE 25 目录> --out dist/ShadowRelay-Linux-x64.tar.gz`。
+- **全部 Maven 模块（客户端 + 服务端）**：`mvn -B -ntp -f pom.xml test`，发布前再执行 `mvn -B -ntp -f pom.xml -DskipTests package`。
+- **Windows x64（原生 Relay Air UI + Wintun）**：`jpackage --type app-image --name ShadowRelay --input <仅含 shadowrelay-client.jar 的目录> --main-jar shadowrelay-client.jar --main-class org.shadowrelay.client.Main --app-version 0.3.0 --icon packaging/windows/ShadowRelay.ico --add-modules java.se,jdk.unsupported,jdk.zipfs`，`--java-options --enable-native-access=ALL-UNNAMED`、`-Dfile.encoding=UTF-8`；把 `packaging/windows/engine/` 复制到 `app/engine/`，把 `ShadowRelay.cmd`、`README-Windows.txt`、`THIRD-PARTY-NOTICES.txt` 放到顶层，压缩为 `ShadowRelay-Windows-x64-0.3.0-wintun.zip`。
+- **Linux x86_64 服务端（server-only）**：`python scripts/package-linux.py --jre .tools/linux-jre25/jdk-25.0.5.1+2-jre --out dist/ShadowRelay-Server-Linux-x64-0.3.0.tar.gz`。使用 JRE 25；Linux 终端客户端已弃用、不再分发。
+- **Android 10+**：`cd android && gradlew.bat assembleDebug assembleRelease`（JDK 17 + Android SDK 35）；产物复制为 `ShadowRelay-0.2.1-android-debug.apk` / `ShadowRelay-0.2.1-android-release-selfsigned.apk`。
+- **发布**：以上四个资产 + `SHA256SUMS.txt` 上传到 GitHub Release。仓库目前无自动发布脚本；`dist/` 被忽略，需运行上述命令生成。
 - `packaging/windows/icons/` 与 `packaging/linux/ShadowRelay.png` 为龙娘头像图标；`.ico` 由 `IconExport` 生成。
 
 ## 已知限制与路线
 
-- **仅浏览器代理模式启用**；依赖浏览器 PAC/系统代理。原生桌面应用、Linux 桌面自动代理、UDP/QUIC 与 WebRTC 语音不在当前保证范围。
-- **透明 IP 模式**（按 IPv4/CIDR 拦截 TCP）在源码中保留了实验性 WinDivert 实现与相关协议字段（IPv4 的 `OPEN` / IP 白名单）；**尚未完成/未启用，当前版本不提供**，日常使用请忽略它。
-- 每个本地浏览器连接独立 TLS 隧道，无 TLS 会话复用/多路复用；高并发/高延迟场景可能有性能开销。
+- **Windows 0.3.0 为 Wintun 系统 VPN**：数据面使用随包分发的 sing-box 1.14.11（GPLv3）子进程；控制面、协议、规则、本地代理、测速与原生 Swing/Java2D UI 为自研，不是从零实现的 TCP/IP 协议栈。
+- **UDP / IPv6 边界**：服务器隧道只承载 TCP；智能模式拒绝 QUIC 443（强制回落 TCP）、其他 UDP 直连；全局模式阻断除 DNS 外的 UDP；IPv6 禁用、AAAA 拒绝并回落 IPv4。UDP 游戏/VoIP 不支持。
+- **Linux 客户端已弃用**，Linux 发行只含服务端；旧 Swing/终端/浏览器代理/PAC/`rules.json` 代码仍在源码中供旧路径与旧测试使用，不属于新 Windows 默认入口（`--menu` 为旧终端兼容路径）。
+- **Android** 仍是旧 `RULE_SYNC` + 本地 `rules.json` 实现（兼容现有服务端）；本次只编译/打包，未迁移到控制 API，也未做实体机验收。Android 方案 A 依赖系统 HTTP 代理，不处理 UDP/QUIC/WebRTC。
+- **原生 UI** 只有浅/暗两主题、Linux/Windows 字体按系统；无完整键盘导航/焦点环与 UI 自动化；窗口缩放或主题切换会重建页面，未提交输入会丢失。
+- 无 TLS 会话复用/多路复用；高并发/高延迟场景可能有性能开销；管理界面中的通道仅展示控制会话，应用级通道尚未开放。
 - 无第三方安全审计；自签证书指纹固定 + 随机令牌适合个人自用，不建议开放给公众或用于商业服务。
 - 各目标站点可能按地区、IP 类型（机房/数据中心）与版权策略限制访问；本项目不保证任何特定网站或内容的可用性。
 - 发布包目前不随仓库提交（`dist/` 被忽略）；请从 Releases 获取已构建包（若存在）或按文档构建。
-- **Android（方案 A，Android 10+）**：依赖浏览器遵守 Android VPN 的系统 HTTP 代理；不处理 UDP/QUIC/WebRTC；不遵守代理的 App 在 VPN 开启时可能无法联网。若需强制接管全部 IP 流量，需要后续方案 B（TUN + 用户态 TCP/IP 引擎）。当前 APK 仅完成编译/签名/界面与协议静态验证，尚未在实体机验收。
-- **当前发布**：[v0.2.3](https://github.com/Gen1us1337/ShadowRelay/releases/tag/v0.2.3) 修复 Linux 启动脚本 CRLF 问题，提供 Windows x64（含独立 `rules.json` 与规则导入/导出）、Linux x64（LF 修复版）、Android debug 与自签名 APK 及 `SHA256SUMS.txt`；发布说明见 [docs/releases/v0.2.3.md](docs/releases/v0.2.3.md)（[v0.2.2](docs/releases/v0.2.2.md)、[v0.2.1](docs/releases/v0.2.1.md)，v0.2.2 Linux tar 有已知勘误，请用 v0.2.3）。
+- **本轮发布说明（v0.3.0，待上传 GitHub Release）** — Relay Air 原生 UI + Wintun 系统 VPN + 服务器权威规则/配置；Linux 服务端 server-only；Android APK 与 v0.2.1 相同。说明见 [docs/releases/v0.3.0.md](docs/releases/v0.3.0.md)；本机构建产物见 `dist/`（未提交）。
 
 ## 许可证与第三方声明
 
@@ -353,7 +358,7 @@ cd android
 
 - [使用教程（详细版）](docs/USAGE.md)
 - [Android 客户端使用与构建（方案 A）](android/README.md)
-- [v0.2.3 发布说明（Linux 启动脚本修复）](docs/releases/v0.2.3.md)（[v0.2.2](docs/releases/v0.2.2.md)、[v0.2.1](docs/releases/v0.2.1.md)）
+- [v0.3.0 发布说明（原生 UI / Wintun / 服务器权威规则）](docs/releases/v0.3.0.md)（[v0.2.3](docs/releases/v0.2.3.md)、[v0.2.2](docs/releases/v0.2.2.md)、[v0.2.1](docs/releases/v0.2.1.md)）
 - [架构设计](docs/architecture.md)
 - [协议 v1 规范](docs/protocol.md)
 - [ADR-001：浏览器代理模式优先](docs/decisions/ADR-001-browser-proxy-first.md)

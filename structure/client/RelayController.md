@@ -3,6 +3,7 @@
 - 路径：`shadowrelay-client/src/main/java/org/shadowrelay/client/RelayController.java`
 - 所属模块：`shadowrelay-client`（`org.shadowrelay.client`）
 - 本次新增（核心）：取代旧 `ClientApp` 成为新 Windows Wintun 入口的控制器。只服务新入口；旧浏览器 PAC/Linux 路径仍在 `ClientApp`/`ClientTerminal`（见 `structure/client/LegacyClient.md`）。
+- 本次 UI 改造后的变化：`RelayController` 实现 `RelayUiSource` 接口，新增 `serverPin()`（完整证书指纹，供手动连接对话框回填）；原生 `RelayAirFrame` 直接调用 `RelayUiSource` 方法，不再有 `RelayWebServer`/HTTP API/Edge/WebUI。其余连接、规则、数据面、指标逻辑不变。
 
 ## 一、职责总览
 
@@ -10,9 +11,9 @@
 2. **服务器权威**：通过 `ControlClient` 读取 `hello / config.get / rules.list`，维护本机内存中的规则快照/版本与 `ConfigData`；规则增删直接提交服务器（`rulesAdd` / `rulesRemove`），并接收 `rules.changed` 事件热更新 `LocalProxyServer`。
 3. **数据面编排**：按当前模式启动 `LocalProxyServer`（默认 17890，冲突回退随机空闲端口）与 `WindowsTunEngine`（sing-box 子进程）；智能/全局切换时重启引擎并更新代理模式。
 4. **指标采样**：每秒从 `RelayStats` 差分计算 `speedUpBps/speedDownBps`，取 `active/tunneled/direct` 连接数；每 2 秒由 `ControlClient.ping()` 刷新 `latencyMs`；统计 `connectedSeconds`。
-5. **活动时间线**：最多 120 条 `ActivityEvent(time, type, text)`，新的在前；`/api/status` 与 `/api/activity` 读取。
+5. **活动时间线**：最多 120 条 `ActivityEvent(time, type, text)`，新的在前；`RelayAirFrame` 通过 `RelayUiSource.activity()`（连接页“最近热更新”、活动页、规则页“热更新记录”）读取。
 6. **本机配置**：读写 `client.json`（连接信息，不含规则）、独立令牌文件（`secrets/client.token`）、界面主题 `relay-ui.json`；单实例文件锁 `client.lock`；启动时清理旧版系统代理残留。
-7. **首次启用**：`importBootstrap` / `updateConnection` 保存连接信息与令牌，为 `/api/bootstrap`、`/api/connection` 提供后端。
+7. **首次启用**：`importBootstrap` / `updateConnection` 保存连接信息与令牌，供 `RelayAirFrame` 的“导入 bootstrap…”/“手动填写连接信息…”对话框调用。
 
 ## 二、公开类型与字段
 
@@ -69,7 +70,7 @@ private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm
 ### `close()`
 
 - `closed` 为 true 直接返回；否则 `closed=true`、`stopTimer()`、`disconnect()`（捕获 `RuntimeException` 只记 warn）、`instanceLock.release()`、`lockChannel.close()`（IOException 忽略）。
-- `RelayApplication` 的 `dispose` 顺序：销毁 Edge 进程 → `web.close()` → `controller.close()`。`RelayController.close()` 内部的 `disconnect()` 再按"引擎 → 代理 → 控制连接"的顺序释放。
+- 退出顺序：`RelayAirFrame.requestExit()` 在后台先调用 `disconnect()` 再调用 `close()`（随后窗口 `dispose`、`onExit` 释放主线程）；`RelayApplication` 的 JVM 关闭钩子同样先 `disconnect()` 再 `close()`。`RelayController.close()` 内部先 `stopTimer()`、再 `disconnect()`（按"引擎 → 代理 → 控制连接"的顺序释放），最后释放实例锁。
 
 ## 四、基础信息与配置访问器
 
@@ -79,7 +80,7 @@ private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm
 | `isAdministrator()` | `WindowsTunEngine.isAdministrator()` |
 | `engineAvailable()` | `new WindowsTunEngine(engineDir, runtimeDir, 0).isAvailable()`（仅文件存在性检查） |
 | `serverConfigured()` | `host` 非空白 && `tlsCertSha256` 匹配 `[0-9a-fA-F]{64}` && `loadToken()` 非空白 |
-| `serverHost()` / `serverPort()` / `serverPinMasked()` | 从 `config.server` 读取；`serverPinMasked` = 前 8 位大写 + `…` + 后 4 位大写，`pin` 长度 <16 返回 `"—"` |
+| `serverHost()` / `serverPort()` / `serverPinMasked()` / `serverPin()` | 从 `config.server` 读取；`serverPinMasked` = 前 8 位大写 + `…` + 后 4 位大写，`pin` 长度 <16 返回 `"—"`；`serverPin()`（`RelayUiSource` 要求）返回完整 `config.server.tlsCertSha256`（为 null 时 `""`），仅供原生手动连接对话框回填 |
 | `mode()` | `selectedMode` 空白时返回 `defaultMode` |
 | `defaultMode()` / `latencyMs()` / `speedUpBps()` / `speedDownBps()` / `activeConnections()` / `tunneledConnections()` / `directConnections()` | 字段访问 |
 | `connectedSeconds()` | `state == CONNECTED && connectedAtMs > 0` 时 `(now - connectedAtMs)/1000`，否则 0 |
@@ -204,17 +205,17 @@ private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm
 ### `addRule(String domain)` / `removeRule(String domain)`
 
 - `synchronized (ruleLock)`；
-- 空/空白 → `IllegalArgumentException("请输入要添加的域名" / "缺少要移除的域名")`（`RelayWebServer` 捕获后回 200 `{ok:false,message}`）；
+- 空/空白 → `IllegalArgumentException("请输入要添加的域名" / "缺少要移除的域名")`（`RelayAirFrame` 的规则页 `addRule()` 先做空值即时提示；直接调用 `RelayController.addRule/removeRule` 的异常由 `RelayAirFrame.runAsync` 失败回调显示为页内错误/弹窗）；
 - `ControlClient c = ensureControl()`（未连接 VPN 也可操作）；
 - `c.rulesAdd(domain.trim())` / `c.rulesRemove(domain.trim())` → 返回 `RulesAddResult` / `RulesRemoveResult`；
 - `applyRules(result.rulesVersion(), result.domains(), result.ports(), result.ipCidrs(), false)`（服务器已广播 `rules.changed`，本端的 `onControlEvent` 还会再应用一次；幂等）；
 - 活动文案：新增 `"添加 <domain> · 已保存到服务器 · 热更新到 <N> 个通道"` 或 `"已存在 <domain> · 已保存到服务器 · 热更新到 <N> 个通道"`；移除 `"移除 <domain> · …"` 或 `"已不存在 <domain> · …"`（`N = connectedChannelCount()`）；
-- 返回 `new RulesSnapshot(result.rulesVersion(), result.domains(), result.ports(), result.ipCidrs())` 供 `/api/rules/add|remove` 的 `data` 使用。
+- 返回 `new RulesSnapshot(result.rulesVersion(), result.domains(), result.ports(), result.ipCidrs())` 供 `RelayAirFrame` 规则页（`source.addRule/removeRule`）使用；原生界面直接使用快照，不再经 JSON HTTP 接口。
 
 ### `refreshRules()` / `refreshConfig()`
 
-- `refreshRules()`：`synchronized(ruleLock)`；`ensureControl()` → `rulesList()` → `applyRules(...)` → 返回快照（`/api/rules` 在 `domains` 为空且 `serverConfigured` 时调用）。
-- `refreshConfig()`：`ensureControl()` → `configGet()`；`serverConfig = cfg`；`defaultMode = cfg.defaultMode()==null ? "smart" : cfg.defaultMode()`；返回 `cfg`（`/api/config` 每次调用）。
+- `refreshRules()`：`synchronized(ruleLock)`；`ensureControl()` → `rulesList()` → `applyRules(...)` → 返回快照（`RelayAirFrame` 规则页点击刷新、或 `rulesVersion` 变化后自动调用）。
+- `refreshConfig()`：`ensureControl()` → `configGet()`；`serverConfig = cfg`；`defaultMode = cfg.defaultMode()==null ? "smart" : cfg.defaultMode()`；返回 `cfg`（`RelayAirFrame` 配置页进入时若 `serverConfig == null` 自动调用，或点“从服务器刷新”）。
 
 ### `channels()`
 
@@ -239,7 +240,7 @@ private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm
 4. `new ControlClient(config, token)` → `addEventListener(this::onControlEvent)` → `connect()` → `hello()` → `configGet()` → `rulesList()` → `applyServerState(...)`（`notifyActivity=false`）→ `control = created`；`selectedMode` 为空时设为 `hello.defaultMode()`；
 5. 失败：`created.close()` 后抛出（`IOException`/`ControlApiException`）。
 
-> 该连接**不启动 VPN**：未连接时可读取/增删服务器规则、读配置、列通道；`/api/rules`、`/api/config`、`/api/rules/*`、`/api/channels` 背后都可能触发它。
+> 该连接**不启动 VPN**：未连接时可读取/增删服务器规则、读配置、列通道；原生界面规则页/配置页/通道页在未连接时也会通过 `ensureControl()` 触发它。
 
 ## 八、延迟与速率采样
 
@@ -272,8 +273,8 @@ private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm
 ### 速率与界面显示契约
 
 - 状态字段 `speedUpBps` / `speedDownBps` 是**每秒字节数**（不是比特，也不是每秒帧数）。
-- 前端 `app.js` 的 `fmtRate(bps, live)`：断线显示 `—`；`< 1 MB/s`（`1048576 B/s`）显示 `KB/s`（`Math.min(1023, Math.round(v/1024))`）；`≥ 1 MB/s` 显示 `MB/s`（1 位小数）。见 `structure/client-web/app.js.md`。
-- `latencyMs`：`-1` 表示尚无样本，前端显示 `—`；有值显示 `Math.round(ms) ms`。
+- 原生界面 `RelayAirTheme.fmtRate(bytesPerSecond)`：`< 1 MB/s`（`1048576 B/s`）显示 `Math.min(1023, Math.round(v/1024)) + " KB/s"`；`≥ 1 MB/s` 显示 1 位小数 `MB/s`（规则与旧设计稿一致，见 `structure/client/RelayAirTheme.md`）。`RelayAirFrame.updateTopbar` 在未连接且无延迟样本时把上行/下行显示为 `—`。
+- `latencyMs`：`-1` 表示尚无样本；`RelayAirTheme.fmtLatency` 对负值显示 `—`，`0 ms` 视为有效样本显示 `0 ms`。
 - 速率来自 `RelayStats` 差分，**直连字节也计入**（见 `LocalProxyServer` 文档第八节）。
 
 ## 九、主题、活动与提权提示
@@ -281,7 +282,7 @@ private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm
 ### `setTheme(String requested)`
 
 - `"dark".equalsIgnoreCase(requested) ? "dark" : "light"`；写 `this.theme`、`uiPreferences.theme`，并 `uiPreferences.save(configDir)`（`relay-ui.json`，原子写）。
-- `RelayController` 构造时加载已有主题；`RelayWebServer.status()` 返回 `theme`；`/api/preferences` 调用 `setTheme`。
+- `RelayController` 构造时加载已有主题；`theme()` 由 `RelayUiSource` 暴露；`RelayAirFrame` 构造器用 `source.theme()` 选初始调色板，`tick()` 检测 `source.theme()` 变化后 `applyTheme` 重建，偏好页 `changeTheme` 调 `setTheme` 后立即重建。
 
 ### `addActivity(String type, String text)` / `activity()`
 
@@ -291,11 +292,11 @@ private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm
 
 ### `elevateMessage()`
 
-返回固定提示："请关闭 ShadowRelay 后，右键以管理员身份运行 ShadowRelay.cmd（或 ShadowRelay.exe）；Wintun 虚拟网卡与系统路由接管必须由管理员权限完成。" `/api/elevate` 仅返回该消息（`ok:false`），**不会自行提权**；用户需手动以管理员启动。
+返回固定提示："请关闭 ShadowRelay 后，右键以管理员身份运行 ShadowRelay.cmd（或 ShadowRelay.exe）；Wintun 虚拟网卡与系统路由接管必须由管理员权限完成。" 原生界面在“查看处理办法/管理员引导”时通过 `showElevateInfo()` 弹窗显示该消息，**不会自行提权**；用户需手动以管理员启动。
 
 ## 十、并发模型与锁顺序
 
-- **`lifecycle`**：`connect`、`disconnect`、`setMode`、`importBootstrap`、`updateConnection` 互斥；持有期间可能做网络握手与进程启动，是粗粒度锁（UI 请求线程等待连接完成）。
+- **`lifecycle`**：`connect`、`disconnect`、`setMode`、`importBootstrap`、`updateConnection` 互斥；持有期间可能做网络握手与进程启动，是粗粒度锁（`RelayAirFrame` 的 `SwingWorker` 后台线程等待连接完成，不阻塞 EDT）。
 - **`controlLock`**：`ensureControl` 串行；可能与 `lifecycle` 嵌套（`connect` 内调 `addEventListener`/`ping`/`hello` 不经过 `ensureControl`；但 `tick`/`pingOnce` 在另一个线程调 `ensureControl`，`lifecycle` 未被 `tick` 持有，因此两者不会互相等待同一把锁——`addRule` 持 `ruleLock` 调 `ensureControl` 持 `controlLock`；`onControlEvent` 在读线程调 `applyRules` 不取 `ruleLock`/`controlLock`；`refreshConfig/channels` 调 `ensureControl`）。
 - **`ruleLock`**：`addRule/removeRule/refreshRules` 串行；不覆盖 `refreshConfig/channels`。
 - **`activity`** 独立锁，只在短临界区内加锁。
@@ -314,34 +315,34 @@ private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm
 | `LocalProxyServer.start()` 端口被占用 | 第一次失败后第二次换随机回环端口；仍失败则 `ERROR`（消息含原绑定错误） |
 | `WindowsTunEngine.start()` 非管理员/缺组件/启动超时 | 抛 `IOException` → `connect` 清理并 `ERROR` |
 | 控制连接中途断开 | 读循环失败所有 pending；`pingOnce` 的 `ensureControl` 尝试重建；`state` 仍为 `CONNECTED` 直到用户断开或事件重连失败（`pingOnce` 只把 `latencyMs=-1`，不会自动断开 VPN） |
-| 规则操作失败 | `ControlApiException`/`IOException` 传回 `RelayWebServer` → `{ok:false,message}`；本地规则状态不变 |
+| 规则操作失败 | `ControlApiException`/`IOException` 由 `RelayAirFrame` 的 `runAsync` 失败回调显示（规则页 `flash`：“添加/移除失败，服务器规则未改变：…”；`refreshLive` 自动刷新失败仅静默）；本地规则状态不变 |
 | `localProxy.updateRules` 失败 | 只记 warn；控制器的 `domains/ports` 已更新（本地代理可能与控制器短暂不一致，日志可见） |
-| `setMode` 引擎重启失败 | 尝试回滚旧模式，向后端抛 `IOException`（`/api/mode` 返回 `ok:false`） |
+| `setMode` 引擎重启失败 | 尝试回滚旧模式，向调用方抛 `IOException`；`RelayAirFrame.chooseMode` 以“切换模式失败”弹窗提示 |
 | 活动/日志 | 关键事件都写入活动时间线；日志级别由 `client.json.logging.level` 决定 |
 
 ## 十二、已知边界与常见坑
 
 - **仅 Windows Wintun 新入口**：`RelayController` 直接依赖 `WindowsTunEngine` 与 `WindowsSystemProxy`；旧 Linux 终端与 `--menu` 走 `ClientApp`，不经过本类。
 - **控制连接与数据面生命周期解耦**：`ensureControl` 必须在未连接时可用；`disconnect()` 会关掉控制连接（`control = null`），之后规则/配置操作会重新建立控制连接（不启动 VPN）。
-- **延迟只在 CONNECTED 时刷新**；`latencyMs` 初始 `-1`，失败也 `-1`；不要用 `0` 表示无效（前端按 `<=0` 显示 `—`）。
+- **延迟只在 CONNECTED 时刷新**；`latencyMs` 初始 `-1`，失败也 `-1`；不要用 `0` 表示无效（`RelayAirTheme.fmtLatency` 对负值显示 `—`，`0` 是有效延迟）。
 - **速率差分的最小时间窗 0.2 秒**：首次 tick 与 `lastStatsAtMs` 可能只差约 1 秒，偶尔因调度抖动出现较大瞬时值，属正常。
 - **`received` 速率含直连流量与隧道流量**：`RelayStats` 由 `LocalProxyServer` 的 `FrameRelay`/`pump` 累计，不区分路径。
 - **`mode` 的 `selectedMode` 不持久化**：重启应用后 `selectedMode` 为 null（回到"跟随服务器 `defaultMode`"）；普通 `disconnect()` 不清 `selectedMode`（再次连接仍用用户选定的模式）；`importBootstrap`/`updateConnection` → `applyConnection` 会把它重置为 null。`client.json` 不保存用户选定模式；服务器 `defaultMode` 来自 `server.json`（可由服务端 `--default-mode` 或控制台修改）。
 - **端口回退不写回 `client.json`**：每次连接都会先试 `proxy.listenPort`（默认 17890）；若长期被占用，每次连接都会回退随机端口（日志与 `windowsTunEngine` 配置中的 `server_port` 是实际端口）。
-- **连接/切换并发由 `lifecycle` 串行化**：若 `/api/connect` 在 `state == CONNECTING` 时到达，它会等前一次 `connect()` 完成；随后 `connect()` 因 `state == CONNECTED` 直接返回。带 `mode` 的请求会先走 `setMode`：若前一次已成功连接，`setMode` 在 `CONNECTED` 状态下会触发一次模式切换（重启引擎）；若前一次失败（`ERROR`），`setMode` 只改 `selectedMode`，再由随后的 `connect()` 重试。不要依赖并发请求的先后语义。
-- **会话/单实例**：`RelayController.open` 的第二实例会因 `client.lock` 失败；`RelayApplication` 的 `shadowrelay.noUi=true` 模式下进程需通过 `/api/quit` 或外部终止退出。
+- **连接/切换并发由 `lifecycle` 串行化**：`RelayAirFrame` 用 `busy` 布尔阻止连接/断开/切模式的重入；若从其它途径并发调用 `connect()`/`setMode()`，`lifecycle` 会串行执行——`connect()` 在 `state == CONNECTED` 时直接返回，`setMode()` 在 `CONNECTED` 时触发模式切换（重启引擎），在 `CONNECTING` 阶段等待前一次 `connect()` 完成后再按 `selectedMode` 处理。不要依赖并发调用的先后语义。
+- **会话/单实例**：`RelayController.open` 的第二实例会因 `client.lock` 失败；`RelayApplication` 的 `shadowrelay.noUi=true` 模式下不创建窗口、无退出接口（旧 `/api/quit` 已随 WebUI 删除），需由外部终止进程触发关闭钩子 `controller.close()`。
 - **关闭顺序**：`disconnect()` 内部先停 `engine` 再关 `proxy` 最后关 `control`；不要调整成先关代理（代理里可能还有直连连接，且 Wintun 默认路由尚在，先停引擎才能恢复系统网络）。
 - **`onControlEvent` 线程约束**：见 `ControlClient` 文档；事件回调中不要做重网络调用。
 
 ## 十三、调用关系
 
 - **`Main`**：Windows GUI 默认 / `--ui` → `RelayApplication.run(configPath)` → `RelayController.open`。
-- **`RelayApplication`**：`controller.close()`；传入 `RelayWebServer`。
-- **`RelayWebServer`**：读取状态/规则/配置/通道/活动；调用 `connect/disconnect/setMode/setTheme/addRule/removeRule/importBootstrap/updateConnection/elevateMessage`；`/api/quit` 通过 `onQuit`。
+- **`RelayApplication`**：`RelayController.open(configPath)`；在 EDT 用 `controller`（作为 `RelayUiSource`）构造 `RelayAirFrame(controller, exit::countDown)`；JVM 关闭钩子调 `disconnect()`+`close()`。
+- **`RelayUiSource` / `RelayAirFrame`**：原生界面通过该接口读取状态/getter（`state/lastError/theme/.../serverPin()`）并调用动作（`connect/disconnect/setMode/setTheme/addRule/removeRule/refreshRules/refreshConfig/channels/importBootstrap/updateConnection/elevateMessage/close`）；`RelayController` 实现了接口全部方法（新增 `serverPin()`）。详见 `structure/client/RelayUiSource.java.md`、`RelayAirFrame.md`。
 - **`ControlClient`**：`connect` / `hello` / `configGet` / `rulesList` / `ping` / `rulesAdd` / `rulesRemove` / `channelsList` / 事件监听。
 - **`LocalProxyServer`**：构造、`start`、`updateRules`、`updateMode`、`stats`、`tunneledActive`、`directActive`、`close`。
 - **`WindowsTunEngine`**：`locateEngineDir`、`isAdministrator`、`isAvailable`、`start`、`restart`、`stop`。
 - **`WindowsSystemProxy`**（旧）：仅 `restoreIfOwned` 清理旧 PAC 残留。
-- **`RelayUiPreferences`**：加载/保存主题。
+- **`RelayUiPreferences`**：加载/保存主题（`relay-ui.json`，仅 `light`/`dark`）。
 - **`TokenStore` / `ConfigStore` / `Bootstrap` / `ClientConfig` / `Hashes`**：配置与令牌持久化/校验。
 - **测试**：本类没有专门的 JUnit 用例；本次通过受控 Wintun 真机联调验证（见 `structure/README.md`）。

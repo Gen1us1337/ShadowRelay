@@ -38,7 +38,7 @@ import org.shadowrelay.platform.windows.WindowsTunEngine;
  * <p>它只服务新的 Windows Wintun 模式；旧的浏览器 PAC / Linux 客户端路径仍保留在
  * 旧 {@link ClientApp} 中供历史测试使用，不会被新入口调用。</p>
  */
-public final class RelayController implements AutoCloseable {
+public final class RelayController implements AutoCloseable, RelayUiSource {
     public enum State { DISCONNECTED, CONNECTING, CONNECTED, ERROR }
 
     public record ActivityEvent(String time, String type, String text) {
@@ -213,6 +213,11 @@ public final class RelayController implements AutoCloseable {
             return "—";
         }
         return pin.substring(0, 8).toUpperCase() + "…" + pin.substring(pin.length() - 4).toUpperCase();
+    }
+
+    @Override
+    public String serverPin() {
+        return config.server.tlsCertSha256 == null ? "" : config.server.tlsCertSha256;
     }
 
     public String mode() {

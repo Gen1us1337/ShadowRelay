@@ -30,6 +30,7 @@ Wintun 0.14.1 (Windows virtual network adapter driver; bundled as app/engine/win
   Wintun Prebuilt Binaries License — full text: app/engine/LICENSE-wintun.txt
   Source: https://www.wintun.net/
 
-Microsoft Edge (not bundled) is used as the WebView host for the local Relay Air UI.
-The UI is served only on 127.0.0.1 with a random per-run token; no remote content is loaded.
+The Relay Air desktop UI is drawn natively with Java Swing/Java2D. Microsoft Edge, WebView2
+and other browsers are not required and are not bundled for the UI. No local HTTP UI server
+or remote web content is used.
 The ShadowRelay application's own source code is not given an additional license by this notice.
