@@ -341,7 +341,7 @@ cd android
 - 无第三方安全审计；自签证书指纹固定 + 随机令牌适合个人自用，不建议开放给公众或用于商业服务。
 - 各目标站点可能按地区、IP 类型（机房/数据中心）与版权策略限制访问；本项目不保证任何特定网站或内容的可用性。
 - 发布包目前不随仓库提交（`dist/` 被忽略）；请从 Releases 获取已构建包（若存在）或按文档构建。
-- **本轮发布说明（v0.3.0，待上传 GitHub Release）** — Relay Air 原生 UI + Wintun 系统 VPN + 服务器权威规则/配置；Linux 服务端 server-only；Android APK 与 v0.2.1 相同。说明见 [docs/releases/v0.3.0.md](docs/releases/v0.3.0.md)；本机构建产物见 `dist/`（未提交）。
+- **当前发布**：[v0.3.0](https://github.com/Gen1us1337/ShadowRelay/releases/tag/v0.3.0) — Relay Air 原生 UI + Wintun 系统 VPN + 服务器权威规则/配置；Linux 服务端 server-only；Android APK 与 v0.2.1 相同。发布说明见 [docs/releases/v0.3.0.md](docs/releases/v0.3.0.md)，更新日志见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 许可证与第三方声明
 
@@ -359,6 +359,7 @@ cd android
 - [使用教程（详细版）](docs/USAGE.md)
 - [Android 客户端使用与构建（方案 A）](android/README.md)
 - [v0.3.0 发布说明（原生 UI / Wintun / 服务器权威规则）](docs/releases/v0.3.0.md)（[v0.2.3](docs/releases/v0.2.3.md)、[v0.2.2](docs/releases/v0.2.2.md)、[v0.2.1](docs/releases/v0.2.1.md)）
+- [更新日志（CHANGELOG）](CHANGELOG.md)
 - [架构设计](docs/architecture.md)
 - [协议 v1 规范](docs/protocol.md)
 - [ADR-001：浏览器代理模式优先](docs/decisions/ADR-001-browser-proxy-first.md)
