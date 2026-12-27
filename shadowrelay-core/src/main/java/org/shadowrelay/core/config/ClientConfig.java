@@ -15,7 +15,7 @@ import java.util.Set;
 /** 浏览器代理模式客户端的可读 JSON 配置。 */
 public final class ClientConfig {
     public int schemaVersion = 1;
-    public String mode = "browser-proxy";
+    public String mode = "wintun";
     public Server server = new Server();
     public Auth auth = new Auth();
     public Proxy proxy = new Proxy();
@@ -104,9 +104,10 @@ public final class ClientConfig {
         if (schemaVersion != 1) {
             throw new IllegalArgumentException("不支持的配置版本: " + schemaVersion);
         }
-        if (!"browser-proxy".equals(mode)) {
-            throw new IllegalArgumentException("当前版本仅支持 browser-proxy 模式");
+        if (!"wintun".equals(mode) && !"browser-proxy".equals(mode)) {
+            throw new IllegalArgumentException("客户端模式只支持 wintun 或 browser-proxy");
         }
+        boolean wintun = "wintun".equals(mode);
         if (server == null) {
             throw new IllegalArgumentException("缺少 server 配置");
         }
@@ -150,7 +151,7 @@ public final class ClientConfig {
             checkPort(p, "目标端口");
             ports.add(p);
         }
-        if (ports.isEmpty()) {
+        if (!wintun && ports.isEmpty()) {
             throw new IllegalArgumentException("至少需要允许一个目标端口");
         }
         rules.ports = new ArrayList<>(ports);
@@ -179,7 +180,7 @@ public final class ClientConfig {
             }
             parsedCidrs.add(parsed);
         }
-        if (rules.domains.isEmpty() && transparent.ipCidrs.isEmpty()) {
+        if (!wintun && rules.domains.isEmpty() && transparent.ipCidrs.isEmpty()) {
             throw new IllegalArgumentException("至少需要配置一个分流域名或一条透明 IP/CIDR 规则");
         }
         if (timeouts == null) {

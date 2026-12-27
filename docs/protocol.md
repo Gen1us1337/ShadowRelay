@@ -1,5 +1,12 @@
 # ShadowRelay 协议 v1
 
+> **0.3.0 扩展说明**：在保留本协议 v1 全部帧（OPEN/PING/RULE_SYNC 等）兼容性的基础上，
+> 新增 `TYPE_API_REQUEST=10 / TYPE_API_RESPONSE=11 / TYPE_API_EVENT=12 / TYPE_OPEN_GLOBAL=13`，
+> 用于服务器权威规则/配置控制连接、规则热更新广播与全局模式数据通道。完整定义见
+> [`structure/protocol/Protocol.md`](../structure/protocol/Protocol.md)、
+> [`structure/core/ApiMessages.md`](../structure/core/ApiMessages.md) 与
+> [`structure/core/RelayServer.md`](../structure/core/RelayServer.md)。
+
 本文描述客户端与服务器之间在 **TLS 1.3** 之上交换的应用层帧。所有整数为网络字节序（大端）。
 一套协议同时用于 `OPEN` 中继、`PING` 探活与 `RULE_SYNC` 白名单热同步；每条本地连接使用一条独立 TLS 连接。
 

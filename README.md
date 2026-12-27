@@ -1,7 +1,16 @@
 # ShadowRelay
 
-**轻量、端到端加密的个人浏览器分流代理。**  
-Windows 图形客户端 + Android 客户端（方案 A，Android 10+）+ Linux 服务端：只让分流规则里的域名走你的服务器，其他网站保持直连；规则在客户端在线增删并**实时热同步**到服务端，无需重启。
+**轻量、端到端加密的个人分流代理。**  
+Windows 客户端（0.3.0：Relay Air 新 UI + Wintun 系统 VPN）+ Android 客户端（方案 A，Android 10+）+ Linux 服务端。
+
+> **0.3.0 起，Windows 客户端进入 Wintun 系统 VPN 架构：**
+> - 新入口为 Relay Air 网页界面（浅色/暗色）+ Wintun 虚拟网卡，智能模式「规则命中走服务器、其余直连」，全局模式「TCP 全部经服务器」；
+> - **规则与配置以服务器为唯一真源**：客户端只负责添加/移除规则，服务器保存成功后热更新并广播给所有控制会话；客户端不再使用本地 `rules.json`，也没有本地规则导入/导出；
+> - 延迟、上下行速率（低速 KB/s、高速 MB/s）、双主题与首次启用引导已实现在新界面；
+> - 用户态数据面使用随包分发的 sing-box 1.14.11（Wintun + FakeIP + HTTP 出站），控制面、协议、规则与 UI 为自研；UDP/IPv6 的边界见下文与 `packaging/windows/README-Windows.txt`。
+> - **逐文件详细说明、调用关系与实现方法见 [`structure/README.md`](structure/README.md)。**
+>
+> 本文件下半部分仍保留 0.2.x 浏览器代理（PAC）、旧 Swing 界面、旧规则文件的历史说明，仅用于理解兼容代码与迁移来源；**新架构以 `structure/README.md` 与 `packaging/windows/README-Windows.txt` 为准**。
 
 > 仅用于转发你有权访问的流量，请遵守所在地法律及目标网站服务条款。  
 > 本项目采用 **PolyForm Noncommercial License 1.0.0**：允许个人非商业使用、修改和再发布，**禁止售卖或用于商业获利**。

@@ -157,7 +157,7 @@ class ProxyIntegrationTest {
     }
 
     @Test
-    void pacIsServedAndUnlistedTargetIsDeniedLocally() throws Exception {
+    void pacIsServedAndUnlistedTargetGoesDirect() throws Exception {
         String pac = rawRequest("GET /proxy.pac HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
         assertTrue(pac.startsWith("HTTP/1.1 200 OK"), pac);
         assertTrue(pac.contains("application/x-ns-proxy-autoconfig"), pac);
@@ -165,8 +165,24 @@ class ProxyIntegrationTest {
         assertTrue(pac.contains("\"echo.example\""), pac);
         assertTrue(pac.contains("PROXY 127.0.0.1:" + proxyPort), pac);
 
-        String denied = rawRequest("CONNECT forbidden.example:443 HTTP/1.1\r\nHost: forbidden.example:443\r\n\r\n");
-        assertTrue(denied.startsWith("HTTP/1.1 403"), denied);
+        // 智能模式的新语义：不在服务器规则内的域名不在本地拒绝，而是从本机直连。
+        Socket socket = new Socket("127.0.0.1", proxyPort);
+        socket.setSoTimeout(5_000);
+        try {
+            OutputStream out = socket.getOutputStream();
+            InputStream in = socket.getInputStream();
+            out.write(("CONNECT localhost:" + echo.port() + " HTTP/1.1\r\nHost: localhost\r\n\r\n")
+                    .getBytes(StandardCharsets.ISO_8859_1));
+            out.flush();
+            String response = readHeader(in);
+            assertTrue(response.startsWith("HTTP/1.1 200"), response);
+            byte[] payload = "direct-echo".getBytes(StandardCharsets.UTF_8);
+            out.write(payload);
+            out.flush();
+            assertArrayEquals(payload, in.readNBytes(payload.length));
+        } finally {
+            socket.close();
+        }
     }
 
     @Test

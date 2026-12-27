@@ -1,4 +1,4 @@
-ShadowRelay 0.1.0 third-party notices (Windows x64)
+ShadowRelay 0.3.0 third-party notices (Windows x64)
 ==================================================
 
 Eclipse Temurin JRE 25 (Windows runtime bundled in ShadowRelay)
@@ -16,7 +16,20 @@ Bouncy Castle bcpkix/bcprov 1.78.1 (self-signed certificate generation; TLS prov
   Bouncy Castle Licence (MIT-style) — https://www.bouncycastle.org/licence.html
 
 JUnit Jupiter 5.10.3 is used for tests only and is not part of any runtime distribution.
-WinDivert (experimental transparent-IP mode) is not enabled or bundled in this 0.1.0 package.
-Mascot artwork (dragon girl and ojousama) was provided by the user for this project's UI;
-no third-party character assets are downloaded at runtime.
+WinDivert (legacy experimental transparent-IP mode) is not enabled or bundled in this package.
+Mascot artwork (dragon girl and ojousama) was provided by the user for earlier UI iterations;
+the current Relay Air UI embeds only the application icon; no external character assets are loaded.
+sing-box 1.14.11 (Wintun user-mode data plane; bundled as app/engine/sing-box.exe and libcronet.dll)
+  Copyright (C) 2022 nekohasekai <contact-sagernet@sekai.icu>
+  GNU General Public License v3.0 (GPLv3) — https://github.com/SagerNet/sing-box
+  Full license text: app/engine/LICENSE-sing-box.txt
+  Source: https://github.com/SagerNet/sing-box/tree/v1.14.11
+
+Wintun 0.14.1 (Windows virtual network adapter driver; bundled as app/engine/wintun.dll)
+  Copyright (C) 2018-2024 WireGuard LLC. All Rights Reserved.
+  Wintun Prebuilt Binaries License — full text: app/engine/LICENSE-wintun.txt
+  Source: https://www.wintun.net/
+
+Microsoft Edge (not bundled) is used as the WebView host for the local Relay Air UI.
+The UI is served only on 127.0.0.1 with a random per-run token; no remote content is loaded.
 The ShadowRelay application's own source code is not given an additional license by this notice.

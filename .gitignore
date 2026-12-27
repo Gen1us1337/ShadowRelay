@@ -26,6 +26,10 @@ server.crt
 *.bak
 *.log
 
+# Windows Wintun 数据面二进制：由 scripts/fetch-windows-engine.py 下载，不直接进 Git
+packaging/windows/engine/*.exe
+packaging/windows/engine/*.dll
+
 # Android / Gradle 构建产物与本机配置
 android/.gradle/
 android/build/
@@ -36,3 +40,7 @@ android/captures/
 *.apk
 # Gradle Wrapper 的 jar 需要提交（覆盖上面的 *.jar）
 !android/gradle/wrapper/gradle-wrapper.jar
+
+# Python cache
+__pycache__/
+*.pyc

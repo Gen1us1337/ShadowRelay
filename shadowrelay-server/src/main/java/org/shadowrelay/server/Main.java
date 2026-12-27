@@ -7,7 +7,7 @@ import org.shadowrelay.core.config.ServerConfig;
 
 /** ShadowRelay 服务端入口：默认进入终端菜单；--run 为后台/systemd 友好的运行模式。 */
 public final class Main {
-    public static final String VERSION = "0.1.0";
+    public static final String VERSION = "0.3.0";
 
     private Main() {
     }
@@ -31,6 +31,7 @@ public final class Main {
         String domains = null;
         String ipCidrs = null;
         String ports = null;
+        String defaultMode = null;
         try {
             for (int i = 0; i < args.length; i++) {
                 String arg = args[i];
@@ -46,6 +47,7 @@ public final class Main {
                     case "--domains" -> domains = requireValue(args, ++i, arg);
                     case "--ip-cidrs" -> ipCidrs = requireValue(args, ++i, arg);
                     case "--ports" -> ports = requireValue(args, ++i, arg);
+                    case "--default-mode" -> defaultMode = requireValue(args, ++i, arg);
                     case "--version", "-V" -> {
                         System.out.println("ShadowRelay Server " + VERSION);
                         return 0;
@@ -93,11 +95,13 @@ public final class Main {
                 List<Integer> allowedPorts = ports != null ? ServerSetup.parsePorts(ports)
                         : (existing == null ? List.of(443, 80) : existing.policy.allowedPorts);
                 ServerConfig config = ServerSetup.initialize(configPath, host, listenPort,
-                        allowedDomains, allowedCidrs, allowedPorts);
+                        allowedDomains, allowedCidrs, allowedPorts, defaultMode);
                 System.out.println("初始化完成。");
                 System.out.println("监听：" + config.listen.host + ":" + config.listen.port);
                 System.out.println("公网地址：" + config.publicHost
                         + ":" + (config.publicPort == 0 ? config.listen.port : config.publicPort));
+                System.out.println("默认工作模式：" + config.defaultMode + "（允许全局模式："
+                        + config.policy.allowGlobal + "）");
                 System.out.println("证书指纹：" + ServerSetup.fingerprint(config, configPath));
                 System.out.println("客户端导入文件：" + ServerSetup.baseDir(configPath)
                         .resolve(ServerSetup.BOOTSTRAP_FILE));
@@ -107,6 +111,12 @@ public final class Main {
             if (printBootstrap) {
                 ServerConfig config = ServerSetup.load(configPath);
                 System.out.println(ServerSetup.writeBootstrap(config, configPath));
+                return 0;
+            }
+            if (defaultMode != null) {
+                ServerConfig config = ServerSetup.updateDefaultMode(configPath, defaultMode);
+                System.out.println("默认工作模式已更新：" + config.defaultMode
+                        + "（configVersion=" + config.configVersion + "）");
                 return 0;
             }
             if (run) {
@@ -137,6 +147,8 @@ public final class Main {
         System.out.println("  --init --host <地址>   非交互初始化或轮换凭据");
         System.out.println("      [--port 8443] [--domains pixiv.net,pximg.net,pixiv.org] [--ports 443,80] [--force]");
         System.out.println("      [--ip-cidrs 1.1.1.1,8.8.8.0/24]  （透明 IP 模式额外允许的 IPv4/CIDR）");
+        System.out.println("      [--default-mode smart|global]    （客户端默认工作模式，默认 smart）");
+        System.out.println("  --default-mode <模式>  仅修改已有 server.json 的默认工作模式（smart / global）");
         System.out.println("  --print-bootstrap      重新生成 client-bootstrap.json 并打印路径");
         System.out.println("  --config <路径>        服务端 JSON 配置，默认 data/server.json");
         System.out.println("  --version | --help");

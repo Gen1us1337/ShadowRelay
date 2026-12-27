@@ -1,6 +1,7 @@
 package org.shadowrelay.core.tls;
 
 import java.io.IOException;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.file.Path;
@@ -17,6 +18,7 @@ import javax.net.ssl.SSLSocket;
 import javax.net.ssl.TrustManager;
 import javax.net.ssl.X509TrustManager;
 import org.shadowrelay.core.config.Hashes;
+import org.shadowrelay.core.net.DirectDnsResolver;
 
 /** JDK 自带 TLS 1.3。服务器身份通过配置里的证书 SHA-256 指纹固定，不依赖系统信任库。 */
 public final class TlsSupport {
@@ -109,7 +111,22 @@ public final class TlsSupport {
         SSLSocket socket = (SSLSocket) context.getSocketFactory().createSocket();
         try {
             socket.setSoTimeout(connectMs);
-            socket.connect(new InetSocketAddress(host, port), connectMs);
+            InetSocketAddress target;
+            String normalized = host == null ? "" : host.trim();
+            if (normalized.matches("\\d{1,3}(\\.\\d{1,3}){3}") || normalized.equalsIgnoreCase("localhost")) {
+                target = new InetSocketAddress(normalized, port);
+            } else {
+                // 服务器地址可能是域名；Wintun 的 FakeIP DNS 生效时不能让 Java 走系统解析器，
+                // 否则会把服务器域名解析成 198.18.x。先走直连 DNS，失败再退回系统解析。
+                InetAddress resolved;
+                try {
+                    resolved = DirectDnsResolver.resolve(normalized, connectMs);
+                } catch (IOException dnsError) {
+                    resolved = InetAddress.getByName(normalized);
+                }
+                target = new InetSocketAddress(resolved, port);
+            }
+            socket.connect(target, connectMs);
             SSLParameters parameters = socket.getSSLParameters();
             parameters.setProtocols(PROTOCOLS);
             socket.setSSLParameters(parameters);

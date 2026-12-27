@@ -1,0 +1,613 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>ShadowRelay · Relay Air</title>
+  <link rel="icon" href="assets/icon-256.png">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+<!-- 图标精灵：全部为内联 SVG，不请求任何外部字体、图片或 CDN -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-split" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5v5a3 3 0 003 3h5M5 19v-5"/><path d="M13 10l4-4M13 10h5M13 14l4 4M18 14h-5"/></g></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.3"/><ellipse cx="12" cy="12" rx="3.7" ry="8.3"/><path d="M4 12h16"/></g></symbol>
+  <symbol id="i-server" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="6" rx="2"/><rect x="4" y="14" width="16" height="6" rx="2"/><path d="M8 7h.01M8 17h.01M12 7h5M12 17h5"/></g></symbol>
+  <symbol id="i-channels" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7.5h6M4 12h10M4 16.5h6"/><circle cx="17" cy="7.5" r="2"/><circle cx="17" cy="16.5" r="2"/><path d="M13.5 12H20"/></g></symbol>
+  <symbol id="i-activity" viewBox="0 0 24 24"><path d="M3 12h4l2.5-7 4.5 14 2.5-7H21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.2 13.5a7.7 7.7 0 000-3l1.9-1.4-1.9-3.3-2.3.8a7.4 7.4 0 00-2.6-1.5L14 2.4h-4l-.3 2.7a7.4 7.4 0 00-2.6 1.5l-2.3-.8-1.9 3.3 1.9 1.4a7.7 7.7 0 000 3l-1.9 1.4 1.9 3.3 2.3-.8a7.4 7.4 0 002.6 1.5l.3 2.7h4l.3-2.7a7.4 7.4 0 002.6-1.5l2.3.8 1.9-3.3-1.9-1.4z"/></g></symbol>
+  <symbol id="i-power" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v8"/><path d="M7.2 6.6a7.2 7.2 0 109.6 0"/></g></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M12 3l7.5 3v5.3c0 4.8-3.2 8.6-7.5 10.2-4.3-1.6-7.5-5.4-7.5-10.2V6L12 3z"/><path d="M8.7 12.2l2.2 2.2 4.4-4.5"/></g></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.4 4.4L19 6.8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="10.7" cy="10.7" r="6.2"/><path d="M15.5 15.5L21 21"/></g></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13.5 6.5L19 12l-5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+  <symbol id="i-monitor" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="11.5" rx="2"/><path d="M8.5 20h7M12 16v4"/></g></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="5" y="10" width="14" height="10" rx="2.2"/><path d="M8 10V7.5a4 4 0 018 0V10"/></g></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5"/><circle cx="12" cy="8" r="1" fill="currentColor" stroke="none"/></g></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5M14 11v5"/></g></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 14a4 4 0 005.7 0l2.4-2.4a4 4 0 10-5.7-5.7L11 7.3M14 10a4 4 0 00-5.7 0l-2.4 2.4a4 4 0 105.7 5.7l1.4-1.4"/></g></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2.5L4.5 13.5h6l-1 8L18 10.5h-6l1-8z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.6L2.9 19.2h18.2L12 3.6z"/><path d="M12 9.5v4.6"/><circle cx="12" cy="16.6" r=".9" fill="currentColor" stroke="none"/></g></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 00-14.3-4.2L4 8.5M4 4.5v4h4"/><path d="M4 13a8 8 0 0014.3 4.2L20 15.5M20 19.5v-4h-4"/></g></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h8l4 4V20a1 1 0 01-1 1H6a1 1 0 01-1-1V4.5a1 1 0 011-1z"/><path d="M14 3.5V8h4M8.5 12.5h7M8.5 16h5"/></g></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7.5 8.5L12 4l4.5 4.5"/><path d="M4 15v3.5a1.5 1.5 0 001.5 1.5h13a1.5 1.5 0 001.5-1.5V15"/></g></symbol>
+</svg>
+
+<div class="app">
+  <!-- ============================= 顶部栏 ============================= -->
+  <header class="topbar">
+    <div class="brand" aria-label="ShadowRelay">
+      <img src="assets/icon-256.png" alt="">
+      <span class="brand-text"><b>ShadowRelay</b><i>Windows VPN</i></span>
+    </div>
+    <nav class="topnav" aria-label="主导航">
+      <button type="button" class="nav-item" data-nav="connect">连接</button>
+      <button type="button" class="nav-item" data-nav="rules">分流规则</button>
+      <button type="button" class="nav-item" data-nav="config">节点配置</button>
+      <button type="button" class="nav-item" data-nav="channels">通道</button>
+      <button type="button" class="nav-item" data-nav="activity">活动</button>
+    </nav>
+    <div class="top-right">
+      <div class="top-metrics" id="topMetrics" aria-label="实时指标">
+        <span class="top-metric" id="topLatencyWrap" title="实时延迟（GET /api/status → latencyMs）">
+          <svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg><em>延迟</em><b id="topLatency">—</b>
+        </span>
+        <span class="top-metric" id="topUpWrap" title="上行速率（speedUpBps，字节/秒）">
+          <svg class="ic" aria-hidden="true"><use href="#i-up"/></svg><em>上行</em><b id="topUp">—</b>
+        </span>
+        <span class="top-metric" id="topDownWrap" title="下行速率（speedDownBps，字节/秒）">
+          <svg class="ic" aria-hidden="true"><use href="#i-down"/></svg><em>下行</em><b id="topDown">—</b>
+        </span>
+      </div>
+      <span class="top-status off" id="topStatus" role="status" aria-live="polite"><i></i><span id="topStatusText">连接中…</span></span>
+      <button type="button" class="icon-btn" id="prefBtn" data-nav="preferences" title="偏好设置" aria-label="偏好设置">
+        <svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="main" id="main">
+    <div class="paper-glow" aria-hidden="true"></div>
+    <!-- 全局横幅：令牌失效 / 服务断线 / status.error -->
+    <div class="banner-layer" id="bannerLayer" aria-live="assertive"></div>
+
+    <!-- ============================= 连接 ============================= -->
+    <section class="page page-connect" data-page="connect" id="pageConnect" aria-label="连接">
+      <div class="page-head">
+        <div>
+          <div class="kicker">CONNECTION <span>/</span> 连接</div>
+          <h1>连接</h1>
+          <p id="connectSub">所有应用的流量先进入 Windows VPN，再由你决定它从哪里出门。</p>
+        </div>
+        <div class="head-meta">
+          <span class="meta-pill" id="headPill"><i class="srv-dot" id="headSrvDot"></i><b id="headSrvHost">—</b><span id="headVer">—</span></span>
+          <span class="meta-note" id="headNote">服务器配置已同步<br>规则保存在服务器</span>
+        </div>
+      </div>
+
+      <!-- 令牌缺失/失效、或服务不可达且尚无任何状态时的整页错误态 -->
+      <div class="offline-state" id="offlineState" hidden>
+        <span class="offline-ic"><svg class="ic" aria-hidden="true"><use href="#i-alert"/></svg></span>
+        <h2 id="offlineTitle">无法连接 ShadowRelay 服务</h2>
+        <p id="offlineMsg">请确认 ShadowRelay 正在运行，然后重试。</p>
+        <div class="offline-actions">
+          <button type="button" class="btn blue" id="offlineRetry" data-action="retry-poll"><svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg>重试连接</button>
+          <span class="offline-hint" id="offlineHint">页面会每 1 秒自动重试读取 <code>/api/status</code></span>
+        </div>
+      </div>
+
+      <div class="connect-body" id="connectBody">
+        <!-- 模式选择 -->
+        <div class="mode-grid" role="group" aria-label="连接模式">
+          <button type="button" class="mode-card smart" data-mode="smart" id="modeSmart" aria-pressed="true">
+            <span class="mode-top"><span class="mode-index">01 / SMART</span><span class="select-dot"></span></span>
+            <span class="mode-main">
+              <span class="mode-icon"><svg class="ic" aria-hidden="true"><use href="#i-split"/></svg></span>
+              <span class="mode-text"><span class="mode-h">智能模式</span><span class="mode-p">规则命中走服务器，其余保持本机直连。</span></span>
+            </span>
+            <span class="mode-bottom"><span>规则内 <b>→ 服务器</b></span><span>其余 <b>→ 直连</b></span><em>推荐</em></span>
+          </button>
+          <button type="button" class="mode-card global" data-mode="global" id="modeGlobal" aria-pressed="false">
+            <span class="mode-top"><span class="mode-index">02 / GLOBAL</span><span class="select-dot"></span></span>
+            <span class="mode-main">
+              <span class="mode-icon"><svg class="ic" aria-hidden="true"><use href="#i-globe"/></svg></span>
+              <span class="mode-text"><span class="mode-h">全局模式</span><span class="mode-p">忽略规则，所有应用和流量都经服务器出去。</span></span>
+            </span>
+            <span class="mode-bottom"><span>所有流量 <b>→ 服务器</b></span><span>规则 <b>不参与</b></span><em>全流量</em></span>
+          </button>
+        </div>
+
+        <!-- 连接舞台：状态、实时遥测、流量路径 -->
+        <section class="stage" id="stage">
+          <div class="stage-copy">
+            <div class="conn-line" id="connLine">
+              <i></i><span id="connStateLabel">已连接</span><span class="conn-time" id="connTime">00:00:00</span><em id="connPort">主通道 01</em>
+            </div>
+            <h2 id="stageTitle">智能分流中</h2>
+            <p id="stageDesc">命中规则的连接去你的服务器，其余的留在本机——所有应用都先过 Windows VPN 这一道门。</p>
+            <div class="telemetry" aria-label="实时遥测">
+              <div class="tele-grid">
+                <div class="tele-item"><span>延迟</span><b id="stageLatency">—</b></div>
+                <div class="tele-item"><span>上行</span><b id="stageUp">—</b></div>
+                <div class="tele-item"><span>下行</span><b id="stageDown">—</b></div>
+              </div>
+              <div class="tele-spark">
+                <span class="tele-spark-label">近 30 秒延迟趋势</span>
+                <svg class="spark" id="latencySpark" viewBox="0 0 300 24" preserveAspectRatio="none" aria-hidden="true">
+                  <path id="sparkArea" class="spark-area" d=""></path>
+                  <polyline id="sparkLine" class="spark-line" points=""></polyline>
+                </svg>
+              </div>
+            </div>
+            <div class="stage-actions">
+              <button type="button" class="btn dark" id="connectBtn">
+                <svg class="ic" aria-hidden="true"><use id="connectBtnIcon" href="#i-power"/></svg><span id="connectBtnText">断开 VPN</span>
+              </button>
+              <span class="micro-note" id="stageNote">切换模式会重启接管约 1 秒</span>
+            </div>
+          </div>
+          <div class="flow" id="flow">
+            <div class="flow-block source">
+              <span class="flow-kicker">THIS PC</span>
+              <b>所有应用</b>
+              <div class="app-dots"><span>浏览器</span><span>下载器</span><span>终端</span><span>游戏</span></div>
+              <em>先进入虚拟网卡</em>
+            </div>
+            <svg class="flow-arrow" aria-hidden="true"><use href="#i-arrow"/></svg>
+            <div class="flow-block vpn">
+              <span class="flow-kicker">CAPTURE</span>
+              <b>Windows VPN</b>
+              <span class="flow-sub">Wintun · 全部流量</span>
+              <div class="flow-ok" id="flowOk"><i></i><span id="flowOkText">接管正常</span></div>
+            </div>
+            <svg class="flow-arrow" aria-hidden="true"><use href="#i-arrow"/></svg>
+            <div class="lanes" id="lanes">
+              <div class="lane server" id="laneServer">
+                <span id="laneServerLabel">命中规则 <b id="laneServerNum">—</b></span>
+                <strong><i class="dot server"></i><span id="laneServerDest" title="">服务器 · —</span></strong>
+              </div>
+              <div class="lane direct" id="laneDirect">
+                <span>未命中规则 <b id="laneDirectNum">—</b></span>
+                <strong><i class="dot direct"></i>本机直连</strong>
+              </div>
+              <div class="ignored-rules" id="ignoredRules" hidden><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg>规则已忽略 · 没有任何直连出口</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 底部三卡 -->
+        <div class="bottom-grid">
+          <section class="white-card server-store">
+            <div class="card-head">
+              <div><div class="kicker">SERVER-HELD</div><h3 id="storeTitle">配置只存在服务器。</h3></div>
+              <span class="soft-tag" id="storeTag"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg><span id="storeTagText">服务器保存</span></span>
+            </div>
+            <p class="card-lead" id="storeLead">规则、端口与网络配置由服务器统一保存；本机不保留可编辑的配置副本，每次连接都先读取服务器。</p>
+            <div class="meta-grid">
+              <div><span>规则版本</span><b id="storeRulesVer">—</b></div>
+              <div><span>允许端口</span><b id="storePorts">—</b></div>
+              <div><span>配置版本</span><b id="storeCfgVer">—</b></div>
+            </div>
+            <div class="card-foot"><span id="storeFoot">由服务器管理，无需本地 files。</span><button type="button" class="link-btn" data-nav="rules">查看服务器规则 <svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
+          </section>
+
+          <section class="white-card capture">
+            <div class="card-head">
+              <div><div class="kicker">CAPTURE LAYER</div><h3>接管链路</h3></div>
+              <span class="soft-tag ok" id="captureTag"><i></i><span id="captureTagText">全部正常</span></span>
+            </div>
+            <div class="capture-row">
+              <span class="cap-ic"><svg class="ic" aria-hidden="true"><use href="#i-monitor"/></svg></span>
+              <div><b>Wintun 虚拟网卡</b><span id="capNicSub">已启用 · IPv4 / IPv6</span></div>
+              <i id="capNicState" class="ok">正常</i>
+            </div>
+            <div class="capture-row">
+              <span class="cap-ic"><svg class="ic" aria-hidden="true"><use href="#i-split"/></svg></span>
+              <div><b>Windows 系统路由</b><span id="capRouteSub">所有应用已接管</span></div>
+              <i id="capRouteState" class="ok">正常</i>
+            </div>
+            <div class="capture-row">
+              <span class="cap-ic"><svg class="ic" aria-hidden="true"><use href="#i-globe"/></svg></span>
+              <div><b>DNS 解析</b><span id="capDnsSub">由虚拟网卡接管</span></div>
+              <i id="capDnsState" class="ok">正常</i>
+            </div>
+            <div class="card-foot"><span>断开时自动恢复原系统网络。</span></div>
+          </section>
+
+          <section class="white-card recent">
+            <div class="card-head">
+              <div><div class="kicker">HOT UPDATE</div><h3>最近热更新</h3></div>
+              <button type="button" class="tiny-link" data-nav="activity">全部活动 <svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+            </div>
+            <div class="recent-list" id="recentUpdates"></div>
+            <div class="card-foot"><span id="recentFoot">规则修改由服务器保存并实时广播。</span><button type="button" class="link-btn" data-nav="rules">管理规则 <svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================= 分流规则 ============================= -->
+    <section class="page page-rules" data-page="rules" id="pageRules" aria-label="分流规则">
+      <div class="page-head">
+        <div>
+          <div class="kicker">SERVER RULES <span>/</span> 分流规则</div>
+          <h1>分流规则</h1>
+          <p>规则与配置保存在服务器；在这里添加或移除，立即热更新到每个通道。</p>
+        </div>
+        <div class="head-meta">
+          <span class="meta-pill blue"><svg class="ic" aria-hidden="true"><use href="#i-server"/></svg><b id="rulesHeadPill">保存在服务器</b><span id="rulesHeadPillSub">—</span></span>
+          <span class="meta-note" id="rulesHeadNote"><i></i><span id="rulesHeadNoteText">—</span></span>
+        </div>
+      </div>
+
+      <div class="truth-banner">
+        <span class="truth-icon"><svg class="ic" aria-hidden="true"><use href="#i-server"/></svg></span>
+        <div><b>服务器是唯一真源</b><span>本机不生成也不保存 rules 文件；新增 / 移除会直接提交给服务器，保存成功后才提示，并把新规则热更新给已连接的通道。</span></div>
+        <span class="truth-tag" id="truthTag">—</span>
+      </div>
+
+      <div class="rules-layout">
+        <section class="white-card rules-main">
+          <div class="rules-head">
+            <div>
+              <div class="kicker">SERVER RULE LIBRARY</div>
+              <div class="rules-title"><h2>服务器规则库</h2><span class="count-pill" id="rulesCount">— 条</span></div>
+            </div>
+            <label class="search"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><input type="search" id="rulesSearch" placeholder="搜索域名…" autocomplete="off" spellcheck="false" aria-label="搜索域名"></label>
+          </div>
+          <form class="add-rule" id="addRuleForm" novalidate autocomplete="off">
+            <input class="text-input" id="addRuleInput" type="text" placeholder="添加域名或后缀，例如 fanbox.cc" autocomplete="off" spellcheck="false" maxlength="253" aria-label="要添加到服务器的域名">
+            <button type="submit" class="btn blue" id="addRuleBtn"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg><span id="addRuleBtnText">添加到服务器</span></button>
+            <span class="add-note">添加后立即热更新</span>
+          </form>
+          <div class="rules-flash" id="rulesFlash" role="status" aria-live="polite" hidden></div>
+          <div class="rule-list" id="ruleList" tabindex="0" aria-label="服务器规则列表"></div>
+          <div class="rules-foot"><span id="rulesFootLeft">—</span><span>移除后立即影响所有已连接通道</span></div>
+        </section>
+
+        <aside class="rules-side">
+          <section class="white-card hot-card">
+            <div class="card-head"><div><div class="kicker">HOT-UPDATE LOG</div><h2>热更新记录</h2></div><span class="live-tag"><i></i>实时</span></div>
+            <div class="timeline tl-scroll" id="rulesTimeline" tabindex="0" aria-label="热更新记录"></div>
+            <div class="soft-note"><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg><span>添加或移除只在服务器确认成功后生效；失败时不会变成“本机已改”。</span></div>
+          </section>
+
+          <section class="white-card origin-card">
+            <div class="kicker">WHERE IT LIVES</div>
+            <h2>规则存在服务器，不在本机。</h2>
+            <div class="origin-diagram">
+              <span class="origin-client"><svg class="ic" aria-hidden="true"><use href="#i-monitor"/></svg><b>本机客户端</b><em>读取 / 提交变更</em></span>
+              <span class="origin-arrow"><svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></span>
+              <span class="origin-server"><svg class="ic" aria-hidden="true"><use href="#i-server"/></svg><b>服务器</b><em>rules + 配置</em></span>
+            </div>
+            <p>服务器保存规则并负责热更新；本机不保存 rules.json，也没有“导入本地规则文件”的入口。</p>
+          </section>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ============================= 节点配置 ============================= -->
+    <section class="page page-config" data-page="config" id="pageConfig" aria-label="节点配置">
+      <div class="page-head">
+        <div>
+          <div class="kicker">NODE &amp; CONFIG <span>/</span> 节点配置</div>
+          <h1>节点配置</h1>
+          <p>网络、策略与规则配置都保存在服务器；客户端只读取并应用。</p>
+        </div>
+        <div class="head-meta">
+          <span class="meta-pill blue"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg><b>服务器管理</b><span>客户端只读</span></span>
+          <span class="meta-note" id="cfgHeadNote"><i></i><span id="cfgHeadNoteText">—</span></span>
+        </div>
+      </div>
+
+      <div class="config-layout">
+        <section class="white-card node-card" id="cfgNode" aria-live="polite"></section>
+
+        <aside class="config-side">
+          <section class="white-card truth-card">
+            <div class="kicker">SINGLE SOURCE OF TRUTH</div>
+            <h2>唯一真源在服务器。</h2>
+            <div class="truth-diagram">
+              <div class="truth-item server"><svg class="ic" aria-hidden="true"><use href="#i-server"/></svg><b>服务器</b><span>rules · config</span></div>
+              <div class="truth-link"><span>读取 / 热更新</span><i></i></div>
+              <div class="truth-item client"><svg class="ic" aria-hidden="true"><use href="#i-monitor"/></svg><b>本机客户端</b><span>只应用 · 不保留副本</span></div>
+            </div>
+            <p>规则、端口、并发与超时等配置，都只在服务器上保存和修改。</p>
+          </section>
+          <section class="white-card local-card">
+            <div class="kicker">ON THIS PC</div>
+            <h2>本机只保留什么？</h2>
+            <div class="scope-row"><span class="scope-ic ok"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg></span><div><b>连接状态与界面偏好</b><span>主题、窗口与启动显示</span></div></div>
+            <div class="scope-row"><span class="scope-ic ok"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg></span><div><b>设备身份凭据</b><span>用于握手认证，不写入日志</span></div></div>
+            <div class="scope-row no"><span class="scope-ic no"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></span><div><b>不保存：规则文件</b><span>没有本地 rules.json</span></div></div>
+            <div class="scope-row no"><span class="scope-ic no"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></span><div><b>不保存：配置副本</b><span>服务器是唯一真源</span></div></div>
+          </section>
+          <section class="white-card how-card">
+            <div class="kicker">HOW TO CHANGE</div>
+            <h2>服务器配置，在服务器改。</h2>
+            <div class="how-steps">
+              <div><span>1</span><p>登录服务器控制台</p></div>
+              <div><span>2</span><p>修改端口、并发或默认模式</p></div>
+              <div><span>3</span><p>保存即热更新，客户端自动同步</p></div>
+            </div>
+            <p class="small-note">客户端不提供本地配置编辑；分流规则增删是唯一的客户端写入入口。</p>
+          </section>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ============================= 通道 ============================= -->
+    <section class="page page-channels" data-page="channels" id="pageChannels" aria-label="通道">
+      <div class="page-head">
+        <div>
+          <div class="kicker">CHANNELS &amp; API <span>/</span> 应用间通信</div>
+          <h1>通道</h1>
+          <p>一次握手，多条独立通道。Windows 主通道与外部应用共用服务器规则和配置。</p>
+        </div>
+        <div class="head-meta">
+          <span class="meta-pill violet"><svg class="ic" aria-hidden="true"><use href="#i-link"/></svg><b id="chHeadPill">API v2</b><span>接口提案 · 基础</span></span>
+          <span class="meta-note" id="chHeadNote">—</span>
+        </div>
+      </div>
+
+      <div class="channel-layout">
+        <div class="channel-main">
+          <section class="white-card channels-card">
+            <div class="card-head"><div><div class="kicker">AUTHORIZED CHANNELS</div><h2>我的通道</h2></div><span class="soft-tag violet" id="chCountTag">— 条</span></div>
+            <div class="channel-head-row"><span>通道</span><span>类型</span><span>模式</span><span>状态</span><span>说明</span></div>
+            <div class="channel-rows" id="channelRows" tabindex="0" aria-live="polite"></div>
+            <div class="soft-note"><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg><span>通道不会持有自己的规则副本：规则与配置仍只在服务器保存；服务器热更新后会广播给所有通道。</span></div>
+          </section>
+
+          <section class="white-card handshake-log">
+            <div class="card-head"><div><div class="kicker">RECENT HANDSHAKES</div><h2>最近握手</h2></div><button type="button" class="tiny-link" data-nav="activity">全部活动 <svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
+            <div class="hs-log" id="hsLog"></div>
+          </section>
+        </div>
+
+        <aside class="channel-side">
+          <section class="white-card api-card">
+            <div class="card-head"><div><div class="kicker">HANDSHAKE SPEC · DRAFT</div><h2>握手与能力</h2></div><span class="soft-tag violet">接口提案</span></div>
+            <div class="api-row"><span>API 版本</span><b class="mono" id="apiVerRow">v2</b></div>
+            <div class="api-row"><span>传输</span><b>TLS · 证书指纹固定</b></div>
+            <div class="api-row"><span>鉴权</span><b>设备令牌 + 通道令牌</b></div>
+            <div class="api-row"><span>能力协商</span><b>Smart · Global · TCP</b></div>
+            <div class="api-row"><span>多通道</span><b>独立 channel_id · 多路复用</b></div>
+            <div class="code-block" aria-hidden="true">
+              <div><i>→</i> HELLO <b>api=v2</b> <span>caps=[smart,global]</span></div>
+              <div><i>←</i> CHANNEL_OPEN <b>id=0x02</b> <span>mode=smart</span></div>
+              <div><i>→</i> OPEN <span>target=api.example.com:443</span></div>
+            </div>
+            <p class="small-note">通道页在 API v2 中属于接口提案 / 基础能力：下方列表来自 <code>GET /api/channels</code>，字段随技术方案确认。</p>
+          </section>
+          <section class="white-card shared-card">
+            <div class="kicker">SHARED BY ALL CHANNELS</div>
+            <h2>规则热更新，对所有通道生效。</h2>
+            <div class="shared-flow">
+              <span><svg class="ic" aria-hidden="true"><use href="#i-server"/></svg>服务器保存 rules + config</span>
+              <em>热更新广播</em>
+              <div class="shared-chips" id="sharedChips"></div>
+            </div>
+          </section>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ============================= 活动 ============================= -->
+    <section class="page page-activity" data-page="activity" id="pageActivity" aria-label="活动">
+      <div class="page-head">
+        <div>
+          <div class="kicker">ACTIVITY <span>/</span> 活动</div>
+          <h1>活动</h1>
+          <p>规则变更、服务器热更新、握手与路由事件的统一时间线；只记录元数据。</p>
+        </div>
+        <div class="head-meta"><span class="meta-pill"><i class="srv-dot"></i><b>实时</b><span>仅本机</span></span><span class="meta-note">不记录页面内容、请求头或令牌</span></div>
+      </div>
+
+      <div class="activity-layout">
+        <section class="white-card activity-card">
+          <div class="activity-toolbar">
+            <div class="tabs" id="actTabs" role="tablist" aria-label="事件类型">
+              <button type="button" class="tab active" data-tab="all" role="tab" aria-selected="true">全部<em>0</em></button>
+              <button type="button" class="tab" data-tab="rule" role="tab" aria-selected="false">规则<em>0</em></button>
+              <button type="button" class="tab" data-tab="route" role="tab" aria-selected="false">路由<em>0</em></button>
+              <button type="button" class="tab" data-tab="handshake" role="tab" aria-selected="false">握手<em>0</em></button>
+              <button type="button" class="tab" data-tab="system" role="tab" aria-selected="false">系统<em>0</em></button>
+            </div>
+            <label class="search"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><input type="search" id="actSearch" placeholder="过滤事件…" autocomplete="off" spellcheck="false" aria-label="过滤事件"></label>
+          </div>
+          <div class="activity-list" id="actList" tabindex="0" aria-live="polite"></div>
+          <div class="rules-foot"><span id="actFootLeft">—</span><span>事件来自本机服务 · 实时刷新</span></div>
+        </section>
+
+        <aside class="activity-side">
+          <section class="white-card today-card">
+            <div class="kicker">TODAY</div><h2>今日路由</h2>
+            <div class="today-stats"><div><b id="todayTunnel">0</b><span>命中服务器</span></div><div><b id="todayDirect">0</b><span>本机直连</span></div></div>
+            <div class="ratio"><i id="todayRatioBar" style="width:0%"></i></div>
+            <p id="todayRatioText">连接建立后显示分流比例。</p>
+          </section>
+          <section class="white-card server-live">
+            <div class="kicker">SERVER SYNC</div><h2>服务器状态</h2>
+            <div class="api-row"><span>配置版本</span><b id="syncConfig">—</b></div>
+            <div class="api-row"><span>规则版本</span><b id="syncRules">—</b></div>
+            <div class="api-row"><span>服务器</span><b id="syncServer">—</b></div>
+            <div class="api-row"><span>最近热更新</span><b id="syncLastHot">—</b></div>
+          </section>
+          <div class="soft-note light"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg><span>隐私：这里只有时间、域名、端口、规则命中与服务器同步结果；不记录网页内容、请求头、令牌或证书私钥。</span></div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ============================= 偏好 ============================= -->
+    <section class="page page-preferences" data-page="preferences" id="pagePreferences" aria-label="偏好">
+      <div class="page-head">
+        <div>
+          <div class="kicker">PREFERENCES <span>/</span> 本机偏好</div>
+          <h1>偏好</h1>
+          <p>只影响这台电脑的界面呈现；网络、规则和节点配置由服务器管理。</p>
+        </div>
+        <div class="head-meta"><span class="meta-note">主题偏好提交到本机服务<br>不影响服务器规则与节点配置</span></div>
+      </div>
+
+      <div class="pref-layout">
+        <div class="pref-col">
+          <section class="white-card pref-card">
+            <div class="kicker">APPEARANCE</div><h2>外观</h2>
+            <p class="pref-lead">Relay Air 提供浅色与暗色两套主题。点击即可切换，选择会立即应用并提交到 <code>POST /api/preferences</code>。</p>
+            <div class="theme-options" role="radiogroup" aria-label="界面主题">
+              <button type="button" class="theme-option" id="themeLight" data-theme-choice="light" role="radio" aria-checked="false">
+                <span class="theme-preview light-preview" aria-hidden="true">
+                  <span class="tp-bar"><i></i><i></i><i></i></span>
+                  <span class="tp-body">
+                    <span class="tp-card tp-a"><i></i><i></i><i></i><i></i><i></i></span>
+                    <span class="tp-card tp-b"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+                  </span>
+                </span>
+                <span class="theme-option-meta"><span class="theme-option-text"><b>浅色</b><em>Relay Air · 纸感浅色</em></span><span class="theme-check"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg></span></span>
+              </button>
+              <button type="button" class="theme-option" id="themeDark" data-theme-choice="dark" role="radio" aria-checked="false">
+                <span class="theme-preview dark-preview" aria-hidden="true">
+                  <span class="tp-bar"><i></i><i></i><i></i></span>
+                  <span class="tp-body">
+                    <span class="tp-card tp-a"><i></i><i></i><i></i><i></i><i></i></span>
+                    <span class="tp-card tp-b"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+                  </span>
+                </span>
+                <span class="theme-option-meta"><span class="theme-option-text"><b>暗色</b><em>Relay Air · 深色夜间</em></span><span class="theme-check"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg></span></span>
+              </button>
+            </div>
+            <div class="pref-note" id="themeNote"><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg><span id="themeNoteText">当前主题：浅色。主题保存在本机服务，重启后由 /api/status.theme 恢复。</span></div>
+          </section>
+
+          <section class="white-card pref-card local-pref-card">
+            <div class="kicker">ON THIS PC</div><h2>只改本机界面偏好</h2>
+            <div class="pref-row"><div><b>界面主题</b><span>浅色 / 暗色只影响这套网页 UI 的配色</span></div><span class="readonly-field" id="prefCurrentTheme">浅色</span></div>
+            <div class="pref-row"><div><b>规则与节点配置</b><span>由服务器保存，不在“偏好”里修改</span></div><span class="readonly-field">服务器管理</span></div>
+            <div class="pref-row"><div><b>偏好保存位置</b><span>提交到本机 ShadowRelay 服务，不写入服务器规则或节点配置</span></div><span class="readonly-field">本机服务</span></div>
+          </section>
+        </div>
+
+        <div class="pref-col side">
+          <section class="white-card about-card">
+            <div class="kicker">ABOUT</div>
+            <div class="about-head"><img src="assets/icon-256.png" alt=""><div><h2>ShadowRelay</h2><p>Windows VPN · Relay Air 网页控制台</p></div></div>
+            <div class="api-row"><span>配置来源</span><b id="aboutSource">—</b></div>
+            <div class="api-row"><span>服务器保存</span><b>规则 · 策略 · 端口 · 并发</b></div>
+            <div class="api-row"><span>本机保存</span><b>界面偏好 · 设备身份</b></div>
+            <div class="api-row"><span>界面方案</span><b id="aboutTheme">Relay Air · 浅色</b></div>
+            <div class="api-row"><span>当前模式</span><b id="aboutMode">—</b></div>
+            <div class="api-row"><span>规则版本</span><b id="aboutRules">—</b></div>
+            <p class="small-note">Relay Air 是为 Windows VPN 重新设计的界面方向；网络、规则与节点配置由服务器统一保存和管理。</p>
+            <div class="about-actions">
+              <button type="button" class="btn danger-ghost" id="quitBtn"><svg class="ic" aria-hidden="true"><use href="#i-power"/></svg><span id="quitBtnText">退出 ShadowRelay</span></button>
+              <span>退出会断开 VPN 并恢复系统网络。</span>
+            </div>
+          </section>
+          <section class="white-card shortcut-card">
+            <div class="kicker">SERVER-SIDE THINGS</div>
+            <h2>这些不在“偏好”里。</h2>
+            <p>分流规则、端口、默认模式、并发与超时等配置都保存在服务器；客户端不保存本地副本。</p>
+            <div class="shortcut-links"><button type="button" class="link-chip" data-nav="rules">分流规则 <svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></button><button type="button" class="link-chip" data-nav="config">节点配置 <svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
+            <div class="shortcut-steps">
+              <div><span>1</span><p>在服务器控制台修改配置</p></div>
+              <div><span>2</span><p>保存后服务器下发新版本</p></div>
+              <div><span>3</span><p>客户端与通道自动应用</p></div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================= 首次启用 / 未配置引导 ============================= -->
+    <section class="page page-setup setup-page" data-page="setup" id="pageSetup" aria-label="首次启用">
+      <div class="setup-wrap">
+        <div class="setup-card" id="setupCard">
+          <div class="setup-head">
+            <div class="kicker">ONE-TIME SETUP <span>/</span> 首次启用</div>
+            <h1 id="setupTitle">启用 Windows VPN 接管</h1>
+            <p id="setupDesc">还需要完成下面的检查项，ShadowRelay 才能接管这台电脑的流量。所有步骤只发生在首次启用或修复时。</p>
+          </div>
+
+          <div class="setup-checks">
+            <div class="setup-check" id="chkAdmin"><span class="check-ic"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg></span><div><b>管理员权限</b><span id="chkAdminText">正在检测…</span></div></div>
+            <div class="setup-check" id="chkServer"><span class="check-ic"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg></span><div><b>服务器连接配置</b><span id="chkServerText">正在检测…</span></div></div>
+            <div class="setup-check" id="chkEngine"><span class="check-ic"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg></span><div><b>接管引擎（Wintun）</b><span id="chkEngineText">正在检测…</span></div></div>
+          </div>
+
+          <div class="setup-grid">
+            <section class="setup-panel">
+              <div class="setup-panel-head"><b>方式一 · 导入 bootstrap 配置</b><span>推荐</span></div>
+              <p>选择管理员提供的 bootstrap JSON 文件；文件内容会原样提交给本机服务（<code>POST /api/bootstrap</code>）。</p>
+              <input type="file" id="bootstrapFile" accept=".json,application/json,text/plain" hidden>
+              <div class="file-row">
+                <button type="button" class="btn outline" id="bootstrapPickBtn"><svg class="ic" aria-hidden="true"><use href="#i-file"/></svg>选择 bootstrap 文件</button>
+                <span class="file-name" id="bootstrapFileName">尚未选择文件</span>
+              </div>
+              <div class="setup-panel-actions">
+                <button type="button" class="btn blue" id="bootstrapSubmitBtn" disabled><svg class="ic" aria-hidden="true"><use href="#i-upload"/></svg><span id="bootstrapSubmitText">导入并应用</span></button>
+                <span class="setup-msg" id="bootstrapMsg" role="status"></span>
+              </div>
+            </section>
+
+            <section class="setup-panel">
+              <div class="setup-panel-head"><b>方式二 · 手动填写连接信息</b><span>POST /api/connection</span></div>
+              <form id="connectionForm" class="conn-form" novalidate autocomplete="off">
+                <label class="field span-2"><span>服务器地址 host</span><input type="text" id="srvHostInput" placeholder="例如 hk-edge-01.example.com" autocomplete="off" spellcheck="false" required></label>
+                <label class="field"><span>端口 port</span><input type="number" id="srvPortInput" placeholder="8443" min="1" max="65535" step="1" inputmode="numeric" required></label>
+                <label class="field"><span>服务器令牌 token</span><input type="password" id="srvTokenInput" placeholder="粘贴服务器令牌" autocomplete="new-password" spellcheck="false"></label>
+                <label class="field span-2"><span>证书指纹 tlsCertSha256</span><input type="text" id="srvPinInput" placeholder="服务器证书 SHA-256 指纹（由管理员提供）" autocomplete="off" spellcheck="false"></label>
+                <div class="setup-panel-actions span-2">
+                  <button type="submit" class="btn blue" id="connectionSubmitBtn"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span id="connectionSubmitText">保存并应用</span></button>
+                  <span class="setup-msg" id="connectionMsg" role="status"></span>
+                </div>
+              </form>
+            </section>
+          </div>
+
+          <div class="setup-admin">
+            <div class="setup-admin-copy">
+              <b>管理员授权说明</b>
+              <span>ShadowRelay 需要管理员权限来启用 Wintun 虚拟网卡并接管 Windows 路由与 DNS；不安装 CA 根证书，不做 HTTPS 中间人；断开或退出时自动恢复原网络设置。点击「重新以管理员启动」会调用 <code>POST /api/elevate</code>；若系统弹出 UAC 确认，请在弹窗中允许。</span>
+            </div>
+            <div class="setup-actions">
+              <button type="button" class="btn blue big" id="elevateBtn"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg><span id="elevateBtnText">重新以管理员启动</span></button>
+              <button type="button" class="btn outline" id="setupRecheckBtn"><svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg><span id="setupRecheckText">重新检测</span></button>
+            </div>
+            <div class="setup-result" id="elevateMsg" role="status" hidden></div>
+          </div>
+
+          <div class="setup-notes">
+            <span><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>不安装 CA 根证书，不做 HTTPS 中间人</span>
+            <span><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>断开或退出时自动恢复原网络设置</span>
+            <span><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>之后可在「连接」页随时切换智能 / 全局</span>
+          </div>
+        </div>
+
+        <aside class="setup-side">
+          <div class="setup-art" aria-hidden="true">
+            <span class="art-ring r1"></span><span class="art-ring r2"></span>
+            <span class="art-core"><svg class="ic"><use href="#i-shield"/></svg></span>
+            <img src="assets/icon-256.png" alt="" class="art-app-icon">
+          </div>
+          <div class="setup-facts"><span><i></i>Wintun 虚拟网卡</span><span><i></i>Windows VPN 服务</span><span id="setupFactServer"><i></i>服务器配置读取</span></div>
+          <p id="setupSideNote">默认智能模式。规则保存在服务器，之后可在「分流规则」页增删，服务器会热更新给已连接的通道。</p>
+        </aside>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- 全局提示与确认弹层 -->
+<div class="toast-stack" id="toastStack" aria-live="polite"></div>
+<div class="modal-root" id="modalRoot" hidden></div>
+
+<script src="app.js"></script>
+</body>
+</html>

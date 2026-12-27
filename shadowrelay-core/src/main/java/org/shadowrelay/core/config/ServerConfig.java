@@ -10,11 +10,31 @@ import java.util.TreeSet;
 
 /** 香港 Linux 服务端的 JSON 配置。步骤生成的中文注释只写在文档里，文件保持纯 JSON。 */
 public final class ServerConfig {
+    /** 默认工作模式：客户端按服务器规则（白名单 / RULE_SYNC 规则）决定目标是否可访问。 */
+    public static final String MODE_SMART = "smart";
+    /** 全局模式：客户端用 OPEN_GLOBAL 打开任意公网目标（仍受 allowGlobal 与公网/SSRF 校验约束）。 */
+    public static final String MODE_GLOBAL = "global";
+
     public int schemaVersion = 1;
     /** 客户端连接时使用的公网 IP 或域名（只用于生成导入配置，不参与监听绑定）。 */
     public String publicHost = "";
     /** 公网端口；0 表示与 listen.port 相同。 */
     public int publicPort = 0;
+    /**
+     * 服务器建议的客户端默认工作模式：{@link #MODE_SMART} 或 {@link #MODE_GLOBAL}。
+     * 旧 server.json 缺少该字段时按 "smart" 处理（字段初始值）。
+     */
+    public String defaultMode = MODE_SMART;
+    /**
+     * 规则修订号：域名 / IP-CIDR / 端口规则集每成功变化一次递增 1。
+     * 旧 server.json 缺少该字段时默认为 1；客户端据此判断本地缓存的规则是否过期。
+     */
+    public long rulesVersion = 1;
+    /**
+     * 配置文件修订号：每次成功持久化 server.json 变更（规则变化、默认模式、公网地址、初始化等）递增 1。
+     * 旧 server.json 缺少该字段时默认为 1。
+     */
+    public long configVersion = 1;
     public Listen listen = new Listen();
     public Tls tls = new Tls();
     public Auth auth = new Auth();
@@ -52,9 +72,14 @@ public final class ServerConfig {
 
     public static final class Policy {
         public List<String> allowedDomainSuffixes = new ArrayList<>(ClientConfig.DEFAULT_DOMAINS);
-        /** 透明 IP 模式的公网 IPv4/CIDR 白名单；由客户端 RULE_SYNC 热同步或服务端菜单维护。 */
+        /** 透明 IP 模式的公网 IPv4/CIDR 白名单；由控制 API / 服务端菜单 / 兼容的客户端 RULE_SYNC 维护。 */
         public List<String> allowedIpCidrs = new ArrayList<>();
         public List<Integer> allowedPorts = new ArrayList<>(List.of(443, 80));
+        /**
+         * 是否允许客户端通过 OPEN_GLOBAL 跳过域名/端口/CIDR 白名单。
+         * 关闭后 OPEN_GLOBAL 一律返回 FORBIDDEN_TARGET；OPEN 始终仍按白名单校验。默认 true。
+         */
+        public boolean allowGlobal = true;
     }
 
     public static final class Timeouts {
@@ -93,6 +118,19 @@ public final class ServerConfig {
         }
         if (publicPort < 0 || publicPort > 65_535) {
             throw new IllegalArgumentException("公网端口必须在 0–65535 之间");
+        }
+        if (defaultMode == null || defaultMode.isBlank()) {
+            defaultMode = MODE_SMART;
+        }
+        defaultMode = defaultMode.trim().toLowerCase(java.util.Locale.ROOT);
+        if (!defaultMode.equals(MODE_SMART) && !defaultMode.equals(MODE_GLOBAL)) {
+            throw new IllegalArgumentException("defaultMode 只能是 smart 或 global: " + defaultMode);
+        }
+        if (rulesVersion < 1) {
+            throw new IllegalArgumentException("rulesVersion 必须大于等于 1");
+        }
+        if (configVersion < 1) {
+            throw new IllegalArgumentException("configVersion 必须大于等于 1");
         }
         listen.host = listen.host.trim();
         if (tls == null || tls.certFile == null || tls.certFile.isBlank()

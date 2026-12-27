@@ -1,5 +1,9 @@
 # ShadowRelay 架构设计（v0.1.0）
 
+> **历史文档（0.2.x 浏览器代理架构）**：Windows 0.3.0 已改为 Wintun 系统 VPN + Relay Air UI，
+> 规则/配置以服务器为唯一真源并新增控制 API、OPEN_GLOBAL。新的逐文件说明与架构总览见
+> [`structure/README.md`](../structure/README.md)；本文保留用于理解旧 PAC/Swing/规则文件路径。
+
 ## 1. 目标与范围
 
 已实现：

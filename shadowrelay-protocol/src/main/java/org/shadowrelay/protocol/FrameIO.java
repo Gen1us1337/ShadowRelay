@@ -33,6 +33,9 @@ public final class FrameIO {
             limit = Math.max(1, Math.min(dataFrameMaxBytes, Protocol.MAX_WIRE_PAYLOAD));
         } else if (type == Protocol.TYPE_RULE_SYNC) {
             limit = Protocol.MAX_RULE_PAYLOAD;
+        } else if (Protocol.isApiType(type)) {
+            // 控制 API 的 JSON 帧与 RULE_SYNC 同档：固定 32 KiB，不受数据帧 frameBytes 影响。
+            limit = Protocol.MAX_API_PAYLOAD;
         } else {
             limit = Protocol.MAX_CONTROL_PAYLOAD;
         }

@@ -19,7 +19,13 @@ import org.shadowrelay.core.config.ServerConfig;
 import org.shadowrelay.core.config.TokenStore;
 import org.shadowrelay.core.tls.CertTools;
 
-/** 服务端初始化与离线管理：证书、令牌、允许域名、客户端引导文件。 */
+/**
+ * 服务端初始化与离线管理：证书、令牌、允许域名、客户端引导文件。
+ *
+ * <p>规则与配置的权威保存在服务器端的 server.json：这里所有会改动该文件的离线操作都会递增
+ * {@link ServerConfig#configVersion}；其中改动规则集（域名 / IP-CIDR / 端口）的操作还会递增
+ * {@link ServerConfig#rulesVersion}，与在线控制 API（RelayServer）的版本语义保持一致。</p>
+ */
 public final class ServerSetup {
     public static final String TOKEN_FILE = "client-token.txt";
     public static final String BOOTSTRAP_FILE = "client-bootstrap.json";
@@ -44,17 +50,41 @@ public final class ServerSetup {
                                           List<String> domains, List<String> ipCidrs,
                                           List<Integer> allowedPorts)
             throws Exception {
+        return initialize(configPath, publicHost, listenPort, domains, ipCidrs, allowedPorts, null);
+    }
+
+    /**
+     * 带默认工作模式的重载：defaultMode 为 null/空白时沿用已有配置（新配置为 smart）。
+     * 重新初始化会整体替换白名单，因此按"规则已变化"处理：新配置版本为 1，已有配置的
+     * rulesVersion 与 configVersion 各 +1。
+     */
+    public static ServerConfig initialize(Path configPath, String publicHost, int listenPort,
+                                          List<String> domains, List<String> ipCidrs,
+                                          List<Integer> allowedPorts, String defaultMode)
+            throws Exception {
         Path absolute = configPath.toAbsolutePath().normalize();
         Path dir = baseDir(absolute);
         Files.createDirectories(dir);
         ConfigStore<ServerConfig> store = new ConfigStore<>(ServerConfig.class, absolute);
         ServerConfig config = new ServerConfig();
+        boolean existed = false;
         if (Files.exists(absolute)) {
             try {
                 config = store.load().orElseGet(ServerConfig::new);
+                existed = true;
             } catch (IOException ignored) {
                 config = new ServerConfig();
             }
+        }
+        if (existed) {
+            config.rulesVersion = Math.max(1, config.rulesVersion) + 1;
+            config.configVersion = Math.max(1, config.configVersion) + 1;
+        } else {
+            config.rulesVersion = 1;
+            config.configVersion = 1;
+        }
+        if (defaultMode != null && !defaultMode.isBlank()) {
+            config.defaultMode = defaultMode;
         }
         String host = ClientConfig.normalizeConnectHost(publicHost);
         ClientConfig.checkPort(listenPort, "监听端口");
@@ -122,6 +152,8 @@ public final class ServerSetup {
         Path absolute = configPath.toAbsolutePath().normalize();
         ServerConfig config = load(absolute);
         config.policy.allowedDomainSuffixes = parseDomains(domainText);
+        config.rulesVersion = Math.max(1, config.rulesVersion) + 1;
+        config.configVersion = Math.max(1, config.configVersion) + 1;
         config.validate();
         new ConfigStore<>(ServerConfig.class, absolute).save(config);
         return config;
@@ -129,6 +161,16 @@ public final class ServerSetup {
 
     public static ServerConfig updateWhitelist(Path configPath, String domainText, String ipCidrText,
                                                String portText) throws IOException {
+        return updateWhitelist(configPath, domainText, ipCidrText, portText, null);
+    }
+
+    /**
+     * 离线替换完整白名单（可选同时修改默认模式）。成功后 rulesVersion 与 configVersion 各 +1 再写盘；
+     * 校验失败时不写盘、不改动文件。注意：这些修改针对磁盘上的 server.json，运行中的服务端需重启
+     * 才会加载离线修改（在线修改请走客户端控制 API）。
+     */
+    public static ServerConfig updateWhitelist(Path configPath, String domainText, String ipCidrText,
+                                               String portText, String defaultMode) throws IOException {
         Path absolute = configPath.toAbsolutePath().normalize();
         ServerConfig config = load(absolute);
         List<String> normalizedDomains = domainText == null || domainText.isBlank()
@@ -140,6 +182,25 @@ public final class ServerSetup {
         config.policy.allowedDomainSuffixes = normalizedDomains;
         config.policy.allowedIpCidrs = normalizedCidrs;
         config.policy.allowedPorts = parsePorts(portText);
+        if (defaultMode != null && !defaultMode.isBlank()) {
+            config.defaultMode = defaultMode;
+        }
+        config.rulesVersion = Math.max(1, config.rulesVersion) + 1;
+        config.configVersion = Math.max(1, config.configVersion) + 1;
+        config.validate();
+        new ConfigStore<>(ServerConfig.class, absolute).save(config);
+        return config;
+    }
+
+    /** 只修改默认工作模式（smart/global）；成功后 configVersion +1。 */
+    public static ServerConfig updateDefaultMode(Path configPath, String defaultMode) throws IOException {
+        Path absolute = configPath.toAbsolutePath().normalize();
+        ServerConfig config = load(absolute);
+        if (defaultMode == null || defaultMode.isBlank()) {
+            throw new IllegalArgumentException("defaultMode 只能是 smart 或 global");
+        }
+        config.defaultMode = defaultMode;
+        config.configVersion = Math.max(1, config.configVersion) + 1;
         config.validate();
         new ConfigStore<>(ServerConfig.class, absolute).save(config);
         return config;
@@ -149,6 +210,7 @@ public final class ServerSetup {
         Path absolute = configPath.toAbsolutePath().normalize();
         ServerConfig config = load(absolute);
         config.publicHost = ClientConfig.normalizeConnectHost(publicHost);
+        config.configVersion = Math.max(1, config.configVersion) + 1;
         config.validate();
         new ConfigStore<>(ServerConfig.class, absolute).save(config);
         return config;

@@ -120,16 +120,30 @@ public final class TunnelClient {
 
     /** 建立到服务器的新 TLS 连接，发送 OPEN 并读取结果。成功后返回可中继的会话。 */
     public TunnelSession open(String targetHost, int targetPort, long connId) throws IOException {
-        return openAddress(Protocol.ADDRESS_DOMAIN, HostRules.normalizeDomain(targetHost), targetPort, connId);
+        return openAddress(Protocol.TYPE_OPEN, Protocol.ADDRESS_DOMAIN,
+                HostRules.normalizeDomain(targetHost), targetPort, connId);
     }
 
     /** 透明 IP 模式：按原始 IPv4 字面量打开隧道，服务器使用 CIDR 白名单匹配。 */
     public TunnelSession openIpv4(String ipv4, int targetPort, long connId) throws IOException {
-        return openAddress(Protocol.ADDRESS_IPV4, IpRules.normalizeIpv4Target(ipv4), targetPort, connId);
+        return openAddress(Protocol.TYPE_OPEN, Protocol.ADDRESS_IPV4,
+                IpRules.normalizeIpv4Target(ipv4), targetPort, connId);
     }
 
-    private TunnelSession openAddress(int addressType, String normalizedTarget, int targetPort, long connId)
-            throws IOException {
+    /** 全局模式：发送 OPEN_GLOBAL，服务器跳过规则白名单但保留公网/SSRF 校验。 */
+    public TunnelSession openGlobal(String targetHost, int targetPort, long connId) throws IOException {
+        return openAddress(Protocol.TYPE_OPEN_GLOBAL, Protocol.ADDRESS_DOMAIN,
+                HostRules.normalizeDomain(targetHost), targetPort, connId);
+    }
+
+    /** 全局模式下的 IPv4 目标。 */
+    public TunnelSession openGlobalIpv4(String ipv4, int targetPort, long connId) throws IOException {
+        return openAddress(Protocol.TYPE_OPEN_GLOBAL, Protocol.ADDRESS_IPV4,
+                IpRules.normalizeIpv4Target(ipv4), targetPort, connId);
+    }
+
+    private TunnelSession openAddress(int requestType, int addressType, String normalizedTarget,
+                                      int targetPort, long connId) throws IOException {
         SSLSocket socket = dial();
         try {
             socket.setSoTimeout(connectMs);
@@ -137,7 +151,7 @@ public final class TunnelClient {
             DataOutputStream out = new DataOutputStream(socket.getOutputStream());
             ControlPayloads.OpenRequest request = new ControlPayloads.OpenRequest(
                     connId, targetPort, addressType, normalizedTarget, token);
-            FrameIO.write(out, Protocol.TYPE_OPEN, request.encode());
+            FrameIO.write(out, requestType, request.encode());
             Frame frame = FrameIO.read(in, frameBytes);
             if (frame.type() != Protocol.TYPE_OPEN_RESULT) {
                 throw new ProtocolException("服务器返回了意外的帧类型: " + frame.type());

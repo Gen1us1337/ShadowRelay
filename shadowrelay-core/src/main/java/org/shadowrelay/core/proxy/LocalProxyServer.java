@@ -6,6 +6,7 @@ import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
@@ -14,12 +15,18 @@ import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.shadowrelay.core.config.ClientConfig;
 import org.shadowrelay.core.config.HostRules;
+import org.shadowrelay.core.config.IpRules;
+import org.shadowrelay.core.config.JsonSupport;
 import org.shadowrelay.core.log.Log;
 import org.shadowrelay.core.net.FrameRelay;
+import org.shadowrelay.core.net.DirectDnsResolver;
 import org.shadowrelay.core.stats.RelayStats;
 import org.shadowrelay.core.tunnel.TunnelClient;
 import org.shadowrelay.core.tunnel.TunnelOpenException;
@@ -28,17 +35,32 @@ import org.shadowrelay.protocol.Protocol;
 import org.shadowrelay.protocol.RelayStatus;
 
 /**
- * 本地 HTTP 代理。监听回环地址，服务 /proxy.pac，处理 CONNECT 与普通 HTTP 转发。
- * 只有客户端规则命中的目标才会向香港服务器发起 OPEN；其余请求本地直接返回 403。
+ * 本地 HTTP 代理（Wintun 数据面把所有 TCP 都交给本代理）。
+ *
+ * <p>智能模式：命中服务器规则（域名后缀 + 端口）的目标经 TLS 隧道去服务器；
+ * 未命中目标由本机直接连接。全局模式：公网目标全部经服务器（使用 OPEN_GLOBAL），
+ * 私网/本机 IPv4 目标直接连接。规则与模式可在运行中热切换，只影响新连接。</p>
  */
 public final class LocalProxyServer implements AutoCloseable {
     private static final int MAX_HEADER_BYTES = 32 * 1024;
     private static final int HEADER_READ_TIMEOUT_MS = 15_000;
 
+    /** 智能：只有服务器规则命中的目标走隧道；全局：除本机/私网目标外全部走服务器。 */
+    public enum Mode {
+        SMART, GLOBAL;
+
+        public static Mode parse(String value) {
+            return "global".equalsIgnoreCase(value) ? GLOBAL : SMART;
+        }
+    }
+
     private volatile ClientConfig config;
+    private volatile Mode mode;
     private final TunnelClient tunnel;
     private final RelayStats stats;
     private final Set<Socket> clientSockets = ConcurrentHashMap.newKeySet();
+    private final AtomicInteger tunneledActive = new AtomicInteger();
+    private final AtomicInteger directActive = new AtomicInteger();
     private volatile String pacBody;
     private volatile boolean running;
     private volatile boolean started;
@@ -47,11 +69,34 @@ public final class LocalProxyServer implements AutoCloseable {
     private int boundPort;
 
     public LocalProxyServer(ClientConfig validatedConfig, String token) {
+        this(validatedConfig, token, Mode.SMART);
+    }
+
+    public LocalProxyServer(ClientConfig validatedConfig, String token, Mode mode) {
         this.config = validatedConfig.validate();
         this.tunnel = new TunnelClient(this.config, token);
         this.stats = new RelayStats();
+        this.mode = mode == null ? Mode.SMART : mode;
         this.pacBody = PacScript.build(this.config.rules.domains,
                 this.config.proxy.listenHost, this.config.proxy.listenPort);
+    }
+
+    public Mode mode() {
+        return mode;
+    }
+
+    /** 切换智能 / 全局模式；只影响新连接，已经建立的连接保持原路径。 */
+    public void updateMode(Mode next) {
+        this.mode = next == null ? Mode.SMART : next;
+        Log.info("本地代理模式已切换：" + this.mode);
+    }
+
+    public int tunneledActive() {
+        return tunneledActive.get();
+    }
+
+    public int directActive() {
+        return directActive.get();
     }
 
     /** 启动并返回实际监听端口。 */
@@ -107,6 +152,25 @@ public final class LocalProxyServer implements AutoCloseable {
         this.pacBody = newPac;
         this.config = validated;
         Log.info("本地代理规则已热更新：域名 " + validated.rules.domains + "，端口 " + validated.rules.ports);
+    }
+
+    /**
+     * 服务器权威规则热更新：只替换域名后缀与端口白名单并重建 PAC；不改变监听地址、
+     * 模式或已有连接。服务器控制 API 的 rules.changed 事件与添加/移除响应都走这里。
+     */
+    public synchronized void updateRules(List<String> domains, List<Integer> ports) {
+        if (!running) {
+            throw new IllegalStateException("本地代理尚未启动");
+        }
+        ClientConfig candidate = JsonSupport.mapper().convertValue(config, ClientConfig.class);
+        candidate.rules.domains = new ArrayList<>(domains == null ? List.of() : domains);
+        candidate.rules.ports = new ArrayList<>(ports == null ? List.of() : ports);
+        candidate.validate();
+        this.pacBody = PacScript.build(candidate.rules.domains, candidate.proxy.listenHost,
+                candidate.proxy.listenPort);
+        this.config = candidate;
+        Log.info("本地代理规则已按服务器快照热更新：域名 " + candidate.rules.domains
+                + "，端口 " + candidate.rules.ports);
     }
 
     private void acceptLoop() {
@@ -205,19 +269,17 @@ public final class LocalProxyServer implements AutoCloseable {
             sendHttpError(clientOut, 400, "Bad Request", e.getMessage());
             return false;
         }
-        if (!isAllowed(parsed.host(), parsed.port())) {
-            Log.info("已拒绝不在规则内的连接：" + parsed.host() + ":" + parsed.port());
-            sendHttpError(clientOut, 403, "Forbidden", "目标不在客户端分流规则中");
-            return false;
+        if (!shouldTunnel(parsed)) {
+            return handleDirectConnect(client, clientOut, parsed);
         }
         long connId = tunnel.newConnectionId();
         String id = Long.toUnsignedString(connId, 16);
         TunnelClient.TunnelSession session;
         try {
-            session = tunnel.open(parsed.host(), parsed.port(), connId);
+            session = openTunnel(parsed, connId);
         } catch (IOException e) {
             int code = httpCode(e);
-            Log.warn("连接 #" + id + " 打开失败：" + parsed.host() + ":" + parsed.port()
+            Log.warn("连接 #" + id + " 打开隧道失败：" + parsed.label()
                     + "，" + safeMessage(e));
             sendHttpError(clientOut, code, reason(code), safeMessage(e));
             return false;
@@ -227,7 +289,8 @@ public final class LocalProxyServer implements AutoCloseable {
                     + "Proxy-Agent: ShadowRelay\r\n"
                     + "Cache-Control: no-store\r\n\r\n").getBytes(StandardCharsets.ISO_8859_1));
             clientOut.flush();
-            Log.info("连接 #" + id + " 已放行：" + parsed.host() + ":" + parsed.port());
+            Log.info("连接 #" + id + " 已放行（隧道）：" + parsed.label());
+            tunneledActive.incrementAndGet();
             try {
                 FrameRelay.Outcome outcome = FrameRelay.relay(client, session.socket(),
                         session.framesIn(), session.framesOut(), config.limits.frameBytes,
@@ -236,10 +299,43 @@ public final class LocalProxyServer implements AutoCloseable {
                         + "B，下行=" + outcome.framesToRawBytes() + "B");
             } catch (IOException e) {
                 Log.debug("连接 #" + id + " 已关闭：" + safeMessage(e));
+            } finally {
+                tunneledActive.decrementAndGet();
             }
             return true;
         } finally {
             session.close();
+        }
+    }
+
+    /** 智能模式未命中、全局模式的私网/本机目标：直接从本机发起 TCP 连接。 */
+    private boolean handleDirectConnect(Socket client, OutputStream clientOut, Authority target) throws IOException {
+        Socket upstream = null;
+        try {
+            upstream = connectDirect(target);
+            clientOut.write(("HTTP/1.1 200 Connection Established\r\n"
+                    + "Proxy-Agent: ShadowRelay\r\n"
+                    + "Cache-Control: no-store\r\n\r\n").getBytes(StandardCharsets.ISO_8859_1));
+            clientOut.flush();
+            Log.info("已放行（直连）：" + target.label());
+            directActive.incrementAndGet();
+            try {
+                relayDirect(client, upstream, "direct");
+            } finally {
+                directActive.decrementAndGet();
+            }
+            return true;
+        } catch (IOException e) {
+            Log.warn("直连失败：" + target.label() + "，" + safeMessage(e));
+            try {
+                sendHttpError(clientOut, 502, "Bad Gateway", safeMessage(e));
+            } catch (IOException ignored) {
+            }
+            return false;
+        } finally {
+            if (upstream != null) {
+                closeQuietly(upstream);
+            }
         }
     }
 
@@ -253,19 +349,17 @@ public final class LocalProxyServer implements AutoCloseable {
             sendHttpError(clientOut, 400, "Bad Request", e.getMessage());
             return false;
         }
-        if (!isAllowed(plain.host(), plain.port())) {
-            Log.info("已拒绝不在规则内的 HTTP 请求：" + plain.host() + ":" + plain.port());
-            sendHttpError(clientOut, 403, "Forbidden", "目标不在客户端分流规则中");
-            return false;
+        if (!shouldTunnel(new Authority(plain.host(), plain.port(), plain.ipv4()))) {
+            return handleDirectPlainHttp(client, clientOut, plain);
         }
         long connId = tunnel.newConnectionId();
         String id = Long.toUnsignedString(connId, 16);
         TunnelClient.TunnelSession session;
         try {
-            session = tunnel.open(plain.host(), plain.port(), connId);
+            session = openTunnel(new Authority(plain.host(), plain.port(), plain.ipv4()), connId);
         } catch (IOException e) {
             int code = httpCode(e);
-            Log.warn("连接 #" + id + " 打开失败：" + plain.host() + ":" + plain.port()
+            Log.warn("HTTP 连接 #" + id + " 打开隧道失败：" + plain.host() + ":" + plain.port()
                     + "，" + safeMessage(e));
             sendHttpError(clientOut, code, reason(code), safeMessage(e));
             return false;
@@ -273,7 +367,8 @@ public final class LocalProxyServer implements AutoCloseable {
         try {
             byte[] forward = plain.forwardBytes();
             FrameIO.writeData(session.framesOut(), forward, 0, forward.length);
-            Log.info("连接 #" + id + " 已放行 HTTP：" + plain.host() + ":" + plain.port());
+            Log.info("已放行 HTTP（隧道）：" + plain.host() + ":" + plain.port());
+            tunneledActive.incrementAndGet();
             try {
                 FrameRelay.Outcome outcome = FrameRelay.relay(client, session.socket(),
                         session.framesIn(), session.framesOut(), config.limits.frameBytes,
@@ -282,10 +377,156 @@ public final class LocalProxyServer implements AutoCloseable {
                         + "B，下行=" + outcome.framesToRawBytes() + "B");
             } catch (IOException e) {
                 Log.debug("连接 #" + id + " 已关闭：" + safeMessage(e));
+            } finally {
+                tunneledActive.decrementAndGet();
             }
             return true;
         } finally {
             session.close();
+        }
+    }
+
+    private boolean handleDirectPlainHttp(Socket client, OutputStream clientOut, PlainRequest plain)
+            throws IOException {
+        Socket upstream = null;
+        try {
+            upstream = connectDirect(new Authority(plain.host(), plain.port(), plain.ipv4()));
+            byte[] forward = plain.forwardBytes();
+            upstream.getOutputStream().write(forward);
+            upstream.getOutputStream().flush();
+            Log.info("已放行 HTTP（直连）：" + plain.host() + ":" + plain.port());
+            directActive.incrementAndGet();
+            try {
+                relayDirect(client, upstream, "direct-http");
+            } finally {
+                directActive.decrementAndGet();
+            }
+            return true;
+        } catch (IOException e) {
+            Log.warn("HTTP 直连失败：" + plain.host() + ":" + plain.port() + "，" + safeMessage(e));
+            try {
+                sendHttpError(clientOut, 502, "Bad Gateway", safeMessage(e));
+            } catch (IOException ignored) {
+            }
+            return false;
+        } finally {
+            if (upstream != null) {
+                closeQuietly(upstream);
+            }
+        }
+    }
+
+    private boolean shouldTunnel(Authority target) {
+        if (mode == Mode.GLOBAL) {
+            if (target.ipv4()) {
+                try {
+                    return IpRules.isPublicIpv4(IpRules.parseIpv4(target.host()));
+                } catch (IllegalArgumentException e) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        return !target.ipv4() && isAllowed(target.host(), target.port());
+    }
+
+    private TunnelClient.TunnelSession openTunnel(Authority target, long connId) throws IOException {
+        if (mode == Mode.GLOBAL) {
+            return target.ipv4()
+                    ? tunnel.openGlobalIpv4(target.host(), target.port(), connId)
+                    : tunnel.openGlobal(target.host(), target.port(), connId);
+        }
+        return target.ipv4()
+                ? tunnel.openIpv4(target.host(), target.port(), connId)
+                : tunnel.open(target.host(), target.port(), connId);
+    }
+
+    private Socket connectDirect(Authority target) throws IOException {
+        Socket socket = new Socket();
+        try {
+            InetSocketAddress address;
+            if (target.ipv4()) {
+                address = new InetSocketAddress(InetAddress.getByAddress(
+                        IpRules.toBytes(IpRules.parseIpv4(target.host()))), target.port());
+            } else {
+                // 不能使用 InetAddress.getByName：Wintun 的 FakeIP DNS 会把未命中域名解析成
+                // 198.18.0.0/15，而 Java 进程自身又通过 process_name 直连，假地址会连不上。
+                InetAddress resolved;
+                try {
+                    resolved = DirectDnsResolver.resolve(target.host(), config.timeouts.connectMs);
+                } catch (IOException dnsError) {
+                    InetAddress system = InetAddress.getByName(target.host());
+                    if (isFakeIpv4(system)) {
+                        throw dnsError;
+                    }
+                    resolved = system;
+                }
+                address = new InetSocketAddress(resolved, target.port());
+            }
+            socket.setTcpNoDelay(true);
+            socket.connect(address, config.timeouts.connectMs);
+            socket.setSoTimeout(config.timeouts.idleMs);
+            return socket;
+        } catch (IOException e) {
+            closeQuietly(socket);
+            throw e;
+        }
+    }
+
+    private void relayDirect(Socket client, Socket upstream, String label) throws IOException {
+        java.util.concurrent.atomic.AtomicReference<Throwable> failure = new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.atomic.AtomicBoolean aborted = new java.util.concurrent.atomic.AtomicBoolean();
+        Runnable abort = () -> {
+            if (aborted.compareAndSet(false, true)) {
+                closeQuietly(client);
+                closeQuietly(upstream);
+            }
+        };
+        java.util.concurrent.CountDownLatch finished = new java.util.concurrent.CountDownLatch(2);
+        Thread up = Thread.ofVirtual().name(label + "-up").start(() ->
+                pump(client, upstream, stats.upCounter(), failure, abort, finished));
+        Thread down = Thread.ofVirtual().name(label + "-down").start(() ->
+                pump(upstream, client, stats.downCounter(), failure, abort, finished));
+        try {
+            finished.await();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            abort.run();
+            throw new IOException("直连中继被中断", e);
+        }
+        Throwable error = failure.get();
+        if (error instanceof IOException io) {
+            throw io;
+        }
+        if (error != null) {
+            throw new IOException("直连中继失败: " + error.getMessage(), error);
+        }
+    }
+
+    private static void pump(Socket from, Socket to, java.util.concurrent.atomic.LongAdder counter,
+                             java.util.concurrent.atomic.AtomicReference<Throwable> failure,
+                             Runnable abort, java.util.concurrent.CountDownLatch finished) {
+        try (InputStream in = from.getInputStream()) {
+            OutputStream out = to.getOutputStream();
+            byte[] buffer = new byte[32 * 1024];
+            int n;
+            while ((n = in.read(buffer)) != -1) {
+                if (n == 0) {
+                    continue;
+                }
+                out.write(buffer, 0, n);
+                out.flush();
+                counter.add(n);
+            }
+            try {
+                to.shutdownOutput();
+            } catch (IOException ignored) {
+            }
+        } catch (Throwable t) {
+            failure.compareAndSet(null, t);
+            abort.run();
+        } finally {
+            finished.countDown();
         }
     }
 
@@ -305,9 +546,12 @@ public final class LocalProxyServer implements AutoCloseable {
         if (!"http".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null) {
             throw new IllegalArgumentException("请求 URI 的协议或主机非法");
         }
+        String rawHost = uri.getHost();
+        boolean ipv4 = isIpv4Literal(rawHost);
         String host;
         try {
-            host = HostRules.normalizeDomain(uri.getHost());
+            host = ipv4 ? IpRules.formatIpv4(IpRules.parseIpv4(rawHost))
+                    : HostRules.normalizeDomain(rawHost);
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException(e.getMessage());
         }
@@ -335,7 +579,7 @@ public final class LocalProxyServer implements AutoCloseable {
             forwarded.append(line).append("\r\n");
         }
         forwarded.append("Connection: close\r\n\r\n");
-        return new PlainRequest(host, port, forwarded.toString().getBytes(StandardCharsets.ISO_8859_1));
+        return new PlainRequest(host, port, forwarded.toString().getBytes(StandardCharsets.ISO_8859_1), ipv4);
     }
 
     private boolean isAllowed(String host, int port) {
@@ -363,13 +607,32 @@ public final class LocalProxyServer implements AutoCloseable {
         if (port < 1 || port > 65_535) {
             throw new IllegalArgumentException("目标端口非法");
         }
+        if (isIpv4Literal(hostPart)) {
+            try {
+                return new Authority(IpRules.formatIpv4(IpRules.parseIpv4(hostPart)), port, true);
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("目标 IPv4 地址格式非法");
+            }
+        }
         String host;
         try {
             host = HostRules.normalizeDomain(hostPart);
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException(e.getMessage());
         }
-        return new Authority(host, port);
+        return new Authority(host, port, false);
+    }
+
+    private static boolean isIpv4Literal(String host) {
+        return host != null && host.matches("\\d{1,3}(\\.\\d{1,3}){3}");
+    }
+
+    private static boolean isFakeIpv4(InetAddress address) {
+        if (address == null) {
+            return false;
+        }
+        byte[] bytes = address.getAddress();
+        return bytes.length == 4 && (bytes[0] & 0xFF) == 198 && ((bytes[1] & 0xFF) & 0xFE) == 18;
     }
 
     private boolean isPacRequest(String method, String target) {
@@ -507,9 +770,12 @@ public final class LocalProxyServer implements AutoCloseable {
         }
     }
 
-    private record Authority(String host, int port) {
+    private record Authority(String host, int port, boolean ipv4) {
+        String label() {
+            return host + ":" + port + (ipv4 ? " [IPv4]" : "");
+        }
     }
 
-    private record PlainRequest(String host, int port, byte[] forwardBytes) {
+    private record PlainRequest(String host, int port, byte[] forwardBytes, boolean ipv4) {
     }
 }

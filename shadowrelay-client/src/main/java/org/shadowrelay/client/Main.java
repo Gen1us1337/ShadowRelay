@@ -7,7 +7,7 @@ import org.shadowrelay.core.log.Log;
 
 /** 客户端入口：Windows 默认图形界面；Linux 默认终端菜单；支持 --ui/--menu/--restore-proxy。 */
 public final class Main {
-    public static final String VERSION = "0.1.0";
+    public static final String VERSION = "0.3.0";
 
     private Main() {
     }
@@ -64,19 +64,20 @@ public final class Main {
             return 2;
         }
         try {
-            ClientApp app = ClientApp.open(configPath);
-            Runtime.getRuntime().addShutdownHook(new Thread(app::close, "shadowrelay-client-shutdown"));
             if (restoreOnly) {
+                // 旧版会写入系统代理/PAC；新入口不再写系统代理，但保留清理命令以兼容升级。
+                ClientApp app = ClientApp.open(configPath);
                 app.cleanupStaleProxy();
                 app.close();
                 return 0;
             }
             if (gui) {
-                new ShadowRelayFrame(app).show();
-            } else {
-                new ClientTerminal(app).run();
-                app.close();
+                return RelayApplication.run(configPath);
             }
+            ClientApp app = ClientApp.open(configPath);
+            Runtime.getRuntime().addShutdownHook(new Thread(app::close, "shadowrelay-client-shutdown"));
+            new ClientTerminal(app).run();
+            app.close();
             return 0;
         } catch (Exception e) {
             String message = e.getMessage() == null || e.getMessage().isBlank()

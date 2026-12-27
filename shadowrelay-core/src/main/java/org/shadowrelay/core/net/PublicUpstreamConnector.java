@@ -23,7 +23,12 @@ public final class PublicUpstreamConnector implements UpstreamConnector {
 
     @Override
     public Socket connect(String domain, int port, int connectTimeoutMs) throws IOException {
-        Future<InetAddress[]> future = resolver.submit(() -> InetAddress.getAllByName(domain));
+        Future<InetAddress[]> future = resolver.submit(() -> {
+            if ("public".equalsIgnoreCase(System.getProperty("shadowrelay.dns.mode", ""))) {
+                return new InetAddress[]{DirectDnsResolver.resolve(domain, connectTimeoutMs)};
+            }
+            return InetAddress.getAllByName(domain);
+        });
         InetAddress[] addresses;
         try {
             addresses = future.get(connectTimeoutMs, TimeUnit.MILLISECONDS);

@@ -37,7 +37,7 @@ public final class ServerConsole {
             out.println("  [1] 初始化 / 重新配置服务器（生成证书与客户端令牌）");
             out.println("  [2] 启动服务端（前台运行，Ctrl+C 停止）");
             out.println("  [3] 查看 / 重新导出客户端连接配置");
-            out.println("  [4] 修改默认白名单（域名 / IP-CIDR / 端口；仅服务端离线管理）");
+            out.println("  [4] 修改默认白名单与默认模式（域名 / IP-CIDR / 端口；离线管理，在线增删由客户端控制 API 提交）");
             out.println("  [5] 查看服务器配置摘要");
             out.println("  [0] 退出");
             out.println();
@@ -66,7 +66,7 @@ public final class ServerConsole {
         out.println();
         out.println("╔══════════════════════════════════════════════════════╗");
         out.println("║              ShadowRelay · 服务端控制台               ║");
-        out.println("║        TLS 1.3 · 证书指纹固定 · 令牌认证 · 白名单       ║");
+        out.println("║      TLS 1.3 · 证书指纹固定 · 令牌认证 · 服务端规则      ║");
         out.println("╚══════════════════════════════════════════════════════╝");
         out.println("  配置文件：" + configPath);
         out.println();
@@ -112,11 +112,14 @@ public final class ServerConsole {
         List<String> domains = domainsText.isBlank() ? List.of() : ServerSetup.parseDomains(domainsText);
         List<String> cidrs = ServerSetup.parseCidrs(cidrsText);
         List<Integer> ports = ServerSetup.parsePorts(portsText);
-        ServerConfig config = ServerSetup.initialize(configPath, host, port, domains, cidrs, ports);
+        String defaultMode = ask("客户端默认工作模式（smart=按服务器规则 / global=全局模式）",
+                existing == null ? ServerConfig.MODE_SMART : existing.defaultMode);
+        ServerConfig config = ServerSetup.initialize(configPath, host, port, domains, cidrs, ports, defaultMode);
         Path bootstrap = ServerSetup.baseDir(configPath).resolve(ServerSetup.BOOTSTRAP_FILE);
         out.println();
         out.println("  初始化完成 ✓");
         out.println("  监听地址：" + config.listen.host + ":" + config.listen.port);
+        out.println("  默认工作模式：" + config.defaultMode + "（允许全局模式：" + config.policy.allowGlobal + "）");
         out.println("  客户端连接地址：" + config.publicHost + ":"
                 + (config.publicPort == 0 ? config.listen.port : config.publicPort));
         out.println("  证书指纹 (SHA-256)：" + ServerSetup.fingerprint(config, configPath));
@@ -155,6 +158,9 @@ public final class ServerConsole {
                 + (config.publicPort == 0 ? config.listen.port : config.publicPort));
         out.println("  允许域名：" + config.policy.allowedDomainSuffixes);
         out.println("  允许 IP/CIDR：" + config.policy.allowedIpCidrs + "，允许端口：" + config.policy.allowedPorts);
+        out.println("  默认工作模式：" + config.defaultMode + "；允许全局模式：" + config.policy.allowGlobal
+                + "；rulesVersion=" + config.rulesVersion + "，configVersion=" + config.configVersion);
+        out.println("  规则保存在服务器：客户端连接后用控制 API 读取并提交增/删，服务端保存后热更新并广播。");
         out.println("  在 Windows 客户端“连接设置”中点击“导入连接配置”并选择此文件。");
         out.println("  文件含原始令牌，请使用 scp/SFTP 等加密方式传输，不要发送到公开聊天或提交到 Git。");
     }
@@ -164,23 +170,28 @@ public final class ServerConsole {
         out.println("  当前允许域名：" + String.join(", ", config.policy.allowedDomainSuffixes));
         out.println("  当前允许 IP/CIDR：" + String.join(", ", config.policy.allowedIpCidrs));
         out.println("  当前允许端口：" + config.policy.allowedPorts);
+        out.println("  当前默认工作模式：" + config.defaultMode);
         String domainText = ask("新的允许域名（逗号分隔；直接回车保持不变；输入 - 表示清空）",
                 String.join(",", config.policy.allowedDomainSuffixes));
         String cidrText = ask("新的允许 IPv4/CIDR（逗号分隔；直接回车保持不变；输入 - 表示清空）",
                 String.join(",", config.policy.allowedIpCidrs));
         String portText = ask("新的允许目标端口（逗号分隔）",
                 String.join(",", config.policy.allowedPorts.stream().map(String::valueOf).toList()));
+        String modeText = ask("客户端默认工作模式（smart / global；直接回车保持不变）", config.defaultMode);
         if (domainText.equals("-")) {
             domainText = "";
         }
         if (cidrText.equals("-")) {
             cidrText = "";
         }
-        ServerConfig updated = ServerSetup.updateWhitelist(configPath, domainText, cidrText, portText);
+        ServerConfig updated = ServerSetup.updateWhitelist(configPath, domainText, cidrText, portText, modeText);
         out.println("  已保存：域名 " + updated.policy.allowedDomainSuffixes
                 + "，IP/CIDR " + updated.policy.allowedIpCidrs
-                + "，端口 " + updated.policy.allowedPorts);
-        out.println("  客户端连接时会自动 RULE_SYNC 热同步白名单；正在运行的服务端无需手动重启。");
+                + "，端口 " + updated.policy.allowedPorts
+                + "，默认模式 " + updated.defaultMode);
+        out.println("  版本：rulesVersion=" + updated.rulesVersion + "，configVersion=" + updated.configVersion);
+        out.println("  规则权威在服务端：客户端通过控制 API 提交增/删，服务端保存到 server.json 后热更新并广播；");
+        out.println("  旧客户端 RULE_SYNC 仍兼容。此处离线修改需重启正在运行的服务端后才会载入内存。");
     }
 
     private void showSummary() throws Exception {
@@ -195,6 +206,8 @@ public final class ServerConsole {
         out.println("  允许域名：" + config.policy.allowedDomainSuffixes);
         out.println("  允许 IP/CIDR：" + config.policy.allowedIpCidrs);
         out.println("  允许端口：" + config.policy.allowedPorts);
+        out.println("  默认工作模式：" + config.defaultMode + "；允许全局模式（OPEN_GLOBAL）：" + config.policy.allowGlobal);
+        out.println("  版本：rulesVersion=" + config.rulesVersion + "，configVersion=" + config.configVersion);
         out.println("  已登记客户端凭据数：" + config.auth.clients.size());
         out.println("  最大并发连接：" + config.limits.maxConnections);
         out.println("  连接超时：" + config.timeouts.connectMs + " ms；空闲超时：" + config.timeouts.idleMs + " ms");
